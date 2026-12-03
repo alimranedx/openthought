@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { Locale } from "@/i18n";
@@ -102,9 +103,9 @@ export function HeroCaptureBar({ isLoggedIn, locale }: HeroCaptureBarProps) {
       {savedFeedback && (
         <p className="mt-2 text-xs text-emerald-100">
           {savedFeedback}{" "}
-          <a href="/my-thoughts" className="underline">
+          <Link href="/my-thoughts" className="underline">
             {locale === "bn" ? "আমার ভাবনা দেখুন" : "Open My Thoughts →"}
-          </a>
+          </Link>
         </p>
       )}
       {error && <p className="mt-2 text-xs text-red-200">{error}</p>}

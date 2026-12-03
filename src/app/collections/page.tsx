@@ -3,14 +3,21 @@ import { EditorialHeader } from "@/components/layout/EditorialHeader";
 import { CollectionsManager } from "@/components/user/CollectionsManager";
 import { listCategories } from "@/features/admin/service";
 import { listUserCollections } from "@/features/thoughts/service";
+import { isSupportedLocale } from "@/i18n";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 
-export default async function CollectionsPage() {
+export default async function CollectionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ lang?: string }>;
+}) {
   const user = await getAuthenticatedUser();
   if (!user) {
     redirect("/login?next=/collections");
   }
 
+  const { lang } = await searchParams;
+  const locale = isSupportedLocale(lang) ? lang : user.preferredLocale;
   const [categories, collections] = await Promise.all([
     listCategories({ activeOnly: true }),
     listUserCollections(user.id),
@@ -18,7 +25,7 @@ export default async function CollectionsPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <EditorialHeader locale={user.preferredLocale} categories={categories} user={user} />
+      <EditorialHeader locale={locale} categories={categories} user={user} />
 
       <section className="bg-[#6e6a65] px-6 py-10 text-white">
         <div className="mx-auto max-w-5xl">

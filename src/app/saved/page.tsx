@@ -4,14 +4,21 @@ import { EditorialHeader } from "@/components/layout/EditorialHeader";
 import { EditorialThoughtRow } from "@/components/thought/EditorialThoughtRow";
 import { listCategories } from "@/features/admin/service";
 import { listSavedThoughts } from "@/features/thoughts/service";
+import { isSupportedLocale } from "@/i18n";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 
-export default async function SavedThoughtsPage() {
+export default async function SavedThoughtsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ lang?: string }>;
+}) {
   const user = await getAuthenticatedUser();
   if (!user) {
     redirect("/login?next=/saved");
   }
 
+  const { lang } = await searchParams;
+  const locale = isSupportedLocale(lang) ? lang : user.preferredLocale;
   const [categories, savedEntries] = await Promise.all([
     listCategories({ activeOnly: true }),
     listSavedThoughts(user.id),
@@ -19,7 +26,7 @@ export default async function SavedThoughtsPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <EditorialHeader locale={user.preferredLocale} categories={categories} user={user} />
+      <EditorialHeader locale={locale} categories={categories} user={user} />
 
       <section className="bg-[#6e6a65] px-6 py-10 text-white">
         <div className="mx-auto max-w-5xl">
@@ -47,7 +54,7 @@ export default async function SavedThoughtsPage() {
         ) : (
           <div>
             {savedEntries.map(({ thought }) => (
-              <EditorialThoughtRow key={thought.id} thought={thought} locale={user.preferredLocale} />
+              <EditorialThoughtRow key={thought.id} thought={thought} locale={locale} />
             ))}
           </div>
         )}

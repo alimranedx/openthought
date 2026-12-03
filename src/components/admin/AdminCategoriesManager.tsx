@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
@@ -334,12 +335,12 @@ export function AdminCategoriesManager({ initialCategories }: AdminCategoriesMan
                     </div>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <a
+                    <Link
                       href={`/admin/thoughts?categoryId=${cat.id}`}
                       className="text-xs font-medium text-accent hover:underline"
                     >
                       + Add thought
-                    </a>
+                    </Link>
                   </td>
                 </tr>
               ))}

@@ -127,7 +127,7 @@ export default async function Home({
       </main>
 
       <footer className="border-t border-border bg-surface px-6 py-6 text-center text-xs text-muted">
-        OpenThought ({dict.brand.domain}) · {dict.brand.tagline}
+        OpenThought. · {dict.brand.tagline}
       </footer>
     </div>
   );

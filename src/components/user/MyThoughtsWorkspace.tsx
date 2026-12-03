@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { formatUtcDate } from "@/lib/format-date";
 
 export interface UserCategoryOption {
   id: string;
@@ -464,7 +465,7 @@ export function MyThoughtsWorkspace({
                           : "Private"}
                     </span>
                     <time className="text-[11px] text-muted">
-                      {new Date(item.updatedAt).toLocaleDateString()}
+                      {formatUtcDate(item.updatedAt)}
                     </time>
                     <div className="flex gap-2 pt-1">
                       <button

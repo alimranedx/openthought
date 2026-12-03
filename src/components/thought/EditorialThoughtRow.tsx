@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Locale } from "@/i18n";
+import { formatUtcDate } from "@/lib/format-date";
 
 export interface EditorialThoughtSummary {
   id: string;
@@ -55,11 +56,9 @@ export function EditorialThoughtRow({ thought, locale = "en" }: EditorialThought
       : "OpenThought";
 
   const displayDate = thought.publishedAt ?? thought.createdAt;
-  const formattedDate = new Date(displayDate).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  const formattedDate = formatUtcDate(displayDate);
+  const thoughtHref =
+    locale === "bn" ? `/thoughts/${thought.publicId}?lang=bn` : `/thoughts/${thought.publicId}`;
 
   const headline =
     thought.title?.trim() ||
@@ -69,7 +68,7 @@ export function EditorialThoughtRow({ thought, locale = "en" }: EditorialThought
     <article className="group grid grid-cols-1 gap-5 border-b border-border py-8 md:grid-cols-[120px_1fr_140px] md:items-start">
       {/* Left monogram tile */}
       <Link
-        href={`/thoughts/${thought.publicId}`}
+        href={thoughtHref}
         className="flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-sm bg-[#efede9] px-2 text-center transition-colors group-hover:bg-[#e6e3dd] dark:bg-[#25221e] dark:group-hover:bg-[#2f2b26] sm:h-28 sm:w-28"
       >
         <span className="text-4xl font-semibold tracking-tight text-foreground">
@@ -82,7 +81,7 @@ export function EditorialThoughtRow({ thought, locale = "en" }: EditorialThought
 
       {/* Center editorial title + excerpt */}
       <div className="min-w-0">
-        <Link href={`/thoughts/${thought.publicId}`} className="block">
+        <Link href={thoughtHref} className="block">
           <h3 className="text-xl font-semibold leading-snug tracking-tight text-foreground group-hover:text-accent sm:text-2xl">
             {headline}
           </h3>

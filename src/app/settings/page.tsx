@@ -2,19 +2,26 @@ import { redirect } from "next/navigation";
 import { EditorialHeader } from "@/components/layout/EditorialHeader";
 import { SettingsForm } from "@/components/user/SettingsForm";
 import { listCategories } from "@/features/admin/service";
+import { isSupportedLocale } from "@/i18n";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ lang?: string }>;
+}) {
   const user = await getAuthenticatedUser();
   if (!user) {
     redirect("/login?next=/settings");
   }
 
+  const { lang } = await searchParams;
+  const locale = isSupportedLocale(lang) ? lang : user.preferredLocale;
   const categories = await listCategories({ activeOnly: true });
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <EditorialHeader locale={user.preferredLocale} categories={categories} user={user} />
+      <EditorialHeader locale={locale} categories={categories} user={user} />
 
       <section className="bg-[#6e6a65] px-6 py-10 text-white">
         <div className="mx-auto max-w-3xl">

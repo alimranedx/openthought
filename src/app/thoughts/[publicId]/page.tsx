@@ -4,15 +4,21 @@ import { EditorialHeader } from "@/components/layout/EditorialHeader";
 import { ThoughtInteractions } from "@/components/thought/ThoughtInteractions";
 import { listCategories } from "@/features/admin/service";
 import { getPublicThoughtByPublicId, listUserCollections } from "@/features/thoughts/service";
+import { isSupportedLocale, type Locale } from "@/i18n";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
+import { formatUtcDate } from "@/lib/format-date";
 
 export default async function PublicThoughtDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ publicId: string }>;
+  searchParams: Promise<{ lang?: string }>;
 }) {
-  const { publicId } = await params;
+  const [{ publicId }, { lang }] = await Promise.all([params, searchParams]);
+  const locale: Locale = isSupportedLocale(lang) ? lang : "en";
+  const isBn = locale === "bn";
 
   const [user, categories, thought] = await Promise.all([
     getAuthenticatedUser(),
@@ -52,11 +58,14 @@ export default async function PublicThoughtDetailPage({
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <EditorialHeader categories={categories} user={user} />
+      <EditorialHeader locale={locale} categories={categories} user={user} />
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
-        <Link href="/" className="text-xs font-medium text-muted hover:text-foreground">
-          ← Back to OpenThought
+        <Link
+          href={isBn ? "/?lang=bn" : "/"}
+          className="text-xs font-medium text-muted hover:text-foreground"
+        >
+          {isBn ? "← হোমে ফিরে যান" : "← Back to OpenThought"}
         </Link>
 
         <article className="mt-6 rounded-2xl border border-border bg-surface p-8 shadow-xs sm:p-10">
@@ -64,15 +73,7 @@ export default async function PublicThoughtDetailPage({
             <span className="uppercase tracking-[0.14em]">
               {thought.language} · {thought.thoughtType}
             </span>
-            {thought.publishedAt && (
-              <time>
-                {new Date(thought.publishedAt).toLocaleDateString("en-US", {
-                  month: "long",
-                  day: "numeric",
-                  year: "numeric",
-                })}
-              </time>
-            )}
+            {thought.publishedAt && <time>{formatUtcDate(thought.publishedAt)}</time>}
           </div>
 
           {thought.title && (
@@ -91,11 +92,11 @@ export default async function PublicThoughtDetailPage({
             {thought.categories.map(({ category }) => (
               <Link
                 key={category.id}
-                href={`/?category=${category.slug}`}
+                href={`/?category=${category.slug}${isBn ? "&lang=bn" : ""}`}
                 className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-3 py-1 text-xs text-foreground hover:bg-subtle"
               >
                 <span>{category.icon}</span>
-                <span>{category.nameEn}</span>
+                <span>{isBn ? category.nameBn : category.nameEn}</span>
               </Link>
             ))}
           </div>

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { getAdminDashboardMetrics, listCategories } from "@/features/admin/service";
 import { getAuthenticatedAdmin } from "@/lib/auth/session";
+import { formatUtcDateTime } from "@/lib/format-date";
 
 export const dynamic = "force-dynamic";
 
@@ -73,8 +74,8 @@ export default async function AdminDashboardPage() {
                 Edit all →
               </Link>
             </div>
-            <div className="mt-4 grid gap-2 sm:grid-cols-2">
-              {categories.slice(0, 12).map((cat) => (
+            <div className="mt-4 grid max-h-80 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+              {categories.map((cat) => (
                 <Link
                   key={cat.id}
                   href={`/admin/thoughts?categoryId=${cat.id}`}
@@ -107,7 +108,7 @@ export default async function AdminDashboardPage() {
                       </span>
                     </div>
                     <time className="text-xs text-muted">
-                      {new Date(log.createdAt).toLocaleString()}
+                      {formatUtcDateTime(log.createdAt)}
                     </time>
                   </li>
                 ))}
