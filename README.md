@@ -134,4 +134,5 @@ Open **`http://localhost:3000`** in your browser.
 | `npm run db:migrate` | Create and apply Prisma dev migrations |
 | `npm run db:seed` | Seed roles, dynamic categories, accounts, and sample thoughts |
 
-For architecture notes, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+For architecture notes, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).  
+For current milestone progress and where to resume next, see [docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md).
