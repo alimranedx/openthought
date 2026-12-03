@@ -1,0 +1,33 @@
+import { redirect } from "next/navigation";
+import { EditorialHeader } from "@/components/layout/EditorialHeader";
+import { SettingsForm } from "@/components/user/SettingsForm";
+import { listCategories } from "@/features/admin/service";
+import { getAuthenticatedUser } from "@/lib/auth/session";
+
+export default async function SettingsPage() {
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    redirect("/login?next=/settings");
+  }
+
+  const categories = await listCategories({ activeOnly: true });
+
+  return (
+    <div className="flex min-h-screen flex-col bg-background">
+      <EditorialHeader locale={user.preferredLocale} categories={categories} user={user} />
+
+      <section className="bg-[#6e6a65] px-6 py-10 text-white">
+        <div className="mx-auto max-w-3xl">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/75">
+            Account &amp; Privacy
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">Settings</h1>
+        </div>
+      </section>
+
+      <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
+        <SettingsForm user={user} />
+      </main>
+    </div>
+  );
+}

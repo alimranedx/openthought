@@ -1,0 +1,384 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum LocalePreference {
+  en
+  bn
+}
+
+enum AccountStatus {
+  active
+  suspended
+  deleted
+}
+
+enum ThoughtVisibility {
+  private
+  unlisted
+  public
+}
+
+enum ModerationStatus {
+  none
+  pending
+  approved
+  rejected
+  flagged
+}
+
+enum ThoughtLanguage {
+  en
+  bn
+  banglish
+  mixed
+}
+
+enum ThoughtType {
+  thought
+  feeling
+  advice
+  quote
+  observation
+  caption
+  lesson
+}
+
+enum VersionSource {
+  original
+  user_edit
+  ai_refine
+  ai_translate
+  ai_expand
+  ai_shorten
+  banglish_convert
+}
+
+enum AnonymousStatus {
+  pending
+  approved
+  rejected
+  spam
+  claimed
+}
+
+model User {
+  id              String           @id @default(cuid())
+  email           String           @unique
+  username        String           @unique
+  displayName     String
+  passwordHash    String
+  bio             String?          @db.Text
+  avatarUrl       String?
+  preferredLocale LocalePreference @default(en)
+  isProfilePublic Boolean          @default(false)
+  status          AccountStatus    @default(active)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  roles              UserRole[]
+  thoughts           Thought[]
+  collections        Collection[]
+  savedThoughts      SavedThought[]
+  likes              ThoughtLike[]
+  comments           Comment[]
+  moderationActions  ModerationAction[] @relation("ModeratorActions")
+  reportsSubmitted   Report[]           @relation("ReportsSubmitted")
+  notifications      Notification[]
+  claimedSubmissions AnonymousSubmission[] @relation("ClaimedSubmissions")
+  auditLogs          AdminAuditLog[]       @relation("AuditActor")
+
+  @@index([status])
+  @@map("users")
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  description String?
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model Thought {
+  id               String            @id @default(cuid())
+  publicId         String            @unique @default(cuid())
+  authorId         String?
+  author           User?             @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  title            String?           @db.VarChar(200)
+  content          String            @db.Text
+  language         ThoughtLanguage   @default(en)
+  thoughtType      ThoughtType       @default(thought)
+  visibility       ThoughtVisibility @default(private)
+  moderationStatus ModerationStatus  @default(none)
+  attribution      String?           @db.VarChar(255)
+  isAnonymous      Boolean           @default(false)
+  likesCount       Int               @default(0)
+  commentsCount    Int               @default(0)
+  savesCount       Int               @default(0)
+  publishedAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  deletedAt        DateTime?
+
+  versions          ThoughtVersion[]
+  categories        ThoughtCategory[]
+  tags              ThoughtTag[]
+  collectionEntries CollectionThought[]
+  savedBy           SavedThought[]
+  likes             ThoughtLike[]
+  comments          Comment[]
+  reports           Report[]
+
+  @@index([authorId, visibility, createdAt])
+  @@index([visibility, moderationStatus, publishedAt])
+  @@index([language, visibility])
+  @@map("thoughts")
+}
+
+model ThoughtVersion {
+  id          String        @id @default(cuid())
+  thoughtId   String
+  thought     Thought       @relation(fields: [thoughtId], references: [id], onDelete: Cascade)
+  versionNum  Int
+  content     String        @db.Text
+  language    ThoughtLanguage
+  source      VersionSource @default(original)
+  createdAt   DateTime      @default(now())
+
+  @@unique([thoughtId, versionNum])
+  @@map("thought_versions")
+}
+
+model Category {
+  id            String            @id @default(cuid())
+  slug          String            @unique
+  icon          String            @default("💭") @db.VarChar(16)
+  nameEn        String
+  nameBn        String
+  descriptionEn String?           @db.VarChar(255)
+  descriptionBn String?           @db.VarChar(255)
+  isActive      Boolean           @default(true)
+  isFeatured    Boolean           @default(true)
+  sortOrder     Int               @default(0)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @default(now()) @updatedAt
+  thoughts      ThoughtCategory[]
+
+  @@index([isActive, sortOrder])
+  @@map("categories")
+}
+
+model ThoughtCategory {
+  thoughtId  String
+  categoryId String
+  thought    Thought  @relation(fields: [thoughtId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([thoughtId, categoryId])
+  @@map("thought_categories")
+}
+
+model Tag {
+  id       String       @id @default(cuid())
+  slug     String       @unique
+  name     String       @db.VarChar(64)
+  thoughts ThoughtTag[]
+
+  @@map("tags")
+}
+
+model ThoughtTag {
+  thoughtId String
+  tagId     String
+  thought   Thought @relation(fields: [thoughtId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([thoughtId, tagId])
+  @@map("thought_tags")
+}
+
+model Collection {
+  id          String              @id @default(cuid())
+  userId      String
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String              @db.VarChar(120)
+  description String?             @db.Text
+  isPublic    Boolean             @default(false)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  items       CollectionThought[]
+
+  @@index([userId])
+  @@map("collections")
+}
+
+model CollectionThought {
+  collectionId String
+  thoughtId    String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  thought      Thought    @relation(fields: [thoughtId], references: [id], onDelete: Cascade)
+  addedAt      DateTime   @default(now())
+
+  @@id([collectionId, thoughtId])
+  @@map("collection_thoughts")
+}
+
+model SavedThought {
+  userId    String
+  thoughtId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  thought   Thought  @relation(fields: [thoughtId], references: [id], onDelete: Cascade)
+  savedAt   DateTime @default(now())
+
+  @@id([userId, thoughtId])
+  @@map("saved_thoughts")
+}
+
+model ThoughtLike {
+  userId    String
+  thoughtId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  thought   Thought  @relation(fields: [thoughtId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, thoughtId])
+  @@map("thought_likes")
+}
+
+model Comment {
+  id        String    @id @default(cuid())
+  thoughtId String
+  authorId  String
+  thought   Thought   @relation(fields: [thoughtId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String    @db.Text
+  isHidden  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([thoughtId, createdAt])
+  @@map("comments")
+}
+
+model AnonymousSubmission {
+  id                String          @id @default(cuid())
+  content           String          @db.Text
+  language          ThoughtLanguage @default(en)
+  thoughtType       ThoughtType     @default(thought)
+  attribution       String?         @db.VarChar(255)
+  ipHash            String          @db.VarChar(64)
+  claimTokenHash    String?         @db.VarChar(128)
+  status            AnonymousStatus @default(pending)
+  publishedThoughtId String?
+  claimedByUserId   String?
+  claimedByUser     User?           @relation("ClaimedSubmissions", fields: [claimedByUserId], references: [id], onDelete: SetNull)
+  createdAt         DateTime        @default(now())
+  reviewedAt        DateTime?
+
+  @@index([status, createdAt])
+  @@map("anonymous_submissions")
+}
+
+model ModerationAction {
+  id          String   @id @default(cuid())
+  moderatorId String
+  moderator   User     @relation("ModeratorActions", fields: [moderatorId], references: [id], onDelete: Cascade)
+  targetType  String   @db.VarChar(40)
+  targetId    String   @db.VarChar(64)
+  action      String   @db.VarChar(40)
+  reason      String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@map("moderation_actions")
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  reporterId  String?
+  reporter    User?    @relation("ReportsSubmitted", fields: [reporterId], references: [id], onDelete: SetNull)
+  thoughtId   String?
+  thought     Thought? @relation(fields: [thoughtId], references: [id], onDelete: Cascade)
+  reason      String   @db.VarChar(120)
+  details     String?  @db.Text
+  status      String   @default("open") @db.VarChar(32)
+  createdAt   DateTime @default(now())
+  resolvedAt  DateTime?
+
+  @@index([status, createdAt])
+  @@map("reports")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String    @db.VarChar(48)
+  title     String    @db.VarChar(160)
+  body      String?   @db.Text
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model SystemSetting {
+  key       String   @id @db.VarChar(80)
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actor      User     @relation("AuditActor", fields: [actorId], references: [id], onDelete: Cascade)
+  action     String   @db.VarChar(64)
+  targetType String   @db.VarChar(48)
+  targetId   String   @db.VarChar(64)
+  details    String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+  @@map("admin_audit_logs")
+}
