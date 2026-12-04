@@ -213,9 +213,14 @@ async function main() {
 
   const demoReader = await prisma.user.upsert({
     where: { email: demoUserEmail },
-    update: { displayName: "Samira Chowdhury", status: "active" },
+    update: {
+      displayName: "Samira Chowdhury",
+      phone: "+8801700000001",
+      status: "active",
+    },
     create: {
       email: demoUserEmail,
+      phone: "+8801700000001",
       username: "reader",
       displayName: "Samira Chowdhury",
       bio: "Collecting quiet sentences in Bangla and English.",
@@ -516,6 +521,112 @@ async function main() {
       data: tagLinkRows,
       skipDuplicates: true,
     });
+  }
+
+  const starterGroups = [
+    {
+      slug: "dhaka-readers-circle",
+      name: "Dhaka Readers Circle",
+      description:
+        "A close circle for sharing unfinished paragraphs, book notes, and evening reflections from Dhaka.",
+      inviteCode: "OT-DHAKA1",
+      sampleThought: {
+        publicId: "group-dhaka-1",
+        authorId: demoReader.id,
+        title: "Rickshaw bells after rain",
+        content:
+          "After a sudden shower near Dhanmondi Lake, the wet asphalt holds both streetlights and half-finished thoughts.",
+        language: "en" as const,
+        thoughtType: "observation" as const,
+        categorySlug: "everyday-moments",
+      },
+    },
+    {
+      slug: "bangla-reflections",
+      name: "Bangla Reflections",
+      description:
+        "বাংলায় লেখা মনের কথা, ছোট উপদেশ এবং একান্ত অনুভূতির একটি নিরিবিলি গ্রুপ।",
+      inviteCode: "OT-BANGLA",
+      sampleThought: {
+        publicId: "group-bangla-1",
+        authorId: adminUser.id,
+        title: "বিকেলের চা ও ডায়েরি",
+        content:
+          "সারা দিনের ব্যস্ততার পর এক কাপ চা নিয়ে নিজের ভাবনাগুলো লিখে রাখলে মন অনেক হালকা লাগে।",
+        language: "bn" as const,
+        thoughtType: "feeling" as const,
+        categorySlug: "something-meaningful",
+      },
+    },
+  ];
+
+  for (const item of starterGroups) {
+    const group = await prisma.userGroup.upsert({
+      where: { slug: item.slug },
+      update: { name: item.name, description: item.description },
+      create: {
+        slug: item.slug,
+        name: item.name,
+        description: item.description,
+        inviteCode: item.inviteCode,
+        creator: {
+          connect: { id: item.sampleThought.authorId },
+        },
+      },
+    });
+
+    await prisma.userGroupMember.createMany({
+      data: [
+        {
+          groupId: group.id,
+          userId: demoReader.id,
+          role: item.sampleThought.authorId === demoReader.id ? "owner" : "member",
+        },
+        {
+          groupId: group.id,
+          userId: adminUser.id,
+          role: item.sampleThought.authorId === adminUser.id ? "owner" : "admin",
+        },
+      ],
+      skipDuplicates: true,
+    });
+
+    const existingSample = await prisma.thought.findUnique({
+      where: { publicId: item.sampleThought.publicId },
+      select: { id: true },
+    });
+    if (!existingSample) {
+      const catId = categoryBySlug.get(item.sampleThought.categorySlug);
+      await prisma.thought.create({
+        data: {
+          publicId: item.sampleThought.publicId,
+          authorId: item.sampleThought.authorId,
+          groupId: group.id,
+          title: item.sampleThought.title,
+          content: item.sampleThought.content,
+          language: item.sampleThought.language,
+          thoughtType: item.sampleThought.thoughtType,
+          visibility: "group",
+          moderationStatus: "approved",
+          publishedAt: new Date(),
+          versions: {
+            create: {
+              versionNum: 1,
+              content: item.sampleThought.content,
+              language: item.sampleThought.language,
+              source: "original",
+            },
+          },
+          ...(catId
+            ? {
+                categories: {
+                  create: { categoryId: catId },
+                },
+              }
+            : {}),
+        },
+      });
+    }
   }
 
   console.log(

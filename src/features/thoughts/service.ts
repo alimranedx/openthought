@@ -1,7 +1,9 @@
 import { Prisma } from "@prisma/client";
+import { getSystemSettings } from "@/features/admin/service";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import type { AuthenticatedUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
+import { generateGroupInviteCode, normalizePhoneNumber } from "@/lib/phone";
 import {
   DEFAULT_PAGE_SIZE,
   extractSearchTerms,
@@ -9,8 +11,11 @@ import {
 import { slugifyCategoryName } from "@/lib/validation/admin";
 import {
   createCollectionSchema,
+  createGroupSchema,
+  joinGroupSchema,
   registerSchema,
   updateProfileSchema,
+  userPasswordChangeSchema,
   userThoughtCreateSchema,
   userThoughtUpdateSchema,
 } from "@/lib/validation/user";
@@ -102,17 +107,25 @@ export async function registerUser(
 ): Promise<AuthenticatedUser> {
   const prisma = getPrisma();
   const input = registerSchema.parse(rawInput);
+  const normalizedPhone = input.phone ?? null;
 
   const existing = await prisma.user.findFirst({
     where: {
-      OR: [{ email: input.email }, { username: input.username }],
+      OR: [
+        { email: input.email },
+        { username: input.username },
+        ...(normalizedPhone ? [{ phone: normalizedPhone }] : []),
+      ],
     },
-    select: { email: true, username: true },
+    select: { email: true, username: true, phone: true },
   });
 
   if (existing) {
     if (existing.email === input.email) {
       throw new Error("An account with this email already exists.");
+    }
+    if (normalizedPhone && existing.phone === normalizedPhone) {
+      throw new Error("An account with this phone number already exists.");
     }
     throw new Error("This username is already taken.");
   }
@@ -126,6 +139,7 @@ export async function registerUser(
   const created = await prisma.user.create({
     data: {
       email: input.email,
+      phone: normalizedPhone,
       username: input.username,
       displayName: input.displayName,
       passwordHash: hashPassword(input.password),
@@ -138,6 +152,7 @@ export async function registerUser(
     select: {
       id: true,
       email: true,
+      phone: true,
       username: true,
       displayName: true,
       bio: true,
@@ -157,13 +172,19 @@ export async function authenticateUser(
   password: string
 ): Promise<AuthenticatedUser | null> {
   const normalized = identifier.trim().toLowerCase();
+  const normalizedPhone = normalizePhoneNumber(identifier);
   const user = await getPrisma().user.findFirst({
     where: {
-      OR: [{ email: normalized }, { username: normalized }],
+      OR: [
+        { email: normalized },
+        { username: normalized },
+        ...(normalizedPhone ? [{ phone: normalizedPhone }] : []),
+      ],
     },
     select: {
       id: true,
       email: true,
+      phone: true,
       username: true,
       displayName: true,
       bio: true,
@@ -181,6 +202,7 @@ export async function authenticateUser(
   return {
     id: user.id,
     email: user.email,
+    phone: user.phone,
     username: user.username,
     displayName: user.displayName,
     bio: user.bio,
@@ -197,10 +219,38 @@ export async function updateUserProfile(
   const prisma = getPrisma();
   const input = updateProfileSchema.parse(rawInput);
 
+  const uniquenessChecks: Prisma.UserWhereInput[] = [];
+  if (input.email !== undefined) uniquenessChecks.push({ email: input.email });
+  if (input.username !== undefined) uniquenessChecks.push({ username: input.username });
+  if (input.phone) uniquenessChecks.push({ phone: input.phone });
+
+  if (uniquenessChecks.length > 0) {
+    const conflict = await prisma.user.findFirst({
+      where: {
+        id: { not: userId },
+        OR: uniquenessChecks,
+      },
+      select: { email: true, username: true, phone: true },
+    });
+
+    if (conflict) {
+      if (input.email !== undefined && conflict.email === input.email) {
+        throw new Error("This email is already used by another account.");
+      }
+      if (input.phone && conflict.phone === input.phone) {
+        throw new Error("This phone number is already used by another account.");
+      }
+      throw new Error("This username is already taken.");
+    }
+  }
+
   return prisma.user.update({
     where: { id: userId },
     data: {
       ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+      ...(input.username !== undefined ? { username: input.username } : {}),
+      ...(input.email !== undefined ? { email: input.email } : {}),
+      ...(input.phone !== undefined ? { phone: input.phone } : {}),
       ...(input.bio !== undefined ? { bio: input.bio } : {}),
       ...(input.preferredLocale !== undefined ? { preferredLocale: input.preferredLocale } : {}),
       ...(input.isProfilePublic !== undefined ? { isProfilePublic: input.isProfilePublic } : {}),
@@ -208,6 +258,7 @@ export async function updateUserProfile(
     select: {
       id: true,
       email: true,
+      phone: true,
       username: true,
       displayName: true,
       bio: true,
@@ -217,8 +268,35 @@ export async function updateUserProfile(
   });
 }
 
+export async function changeUserPassword(
+  userId: string,
+  rawInput: z.infer<typeof userPasswordChangeSchema>
+) {
+  const prisma = getPrisma();
+  const input = userPasswordChangeSchema.parse(rawInput);
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, passwordHash: true },
+  });
+
+  if (!user) {
+    throw new Error("Account not found.");
+  }
+  if (!verifyPassword(input.currentPassword, user.passwordHash)) {
+    throw new Error("Current password is incorrect.");
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash: hashPassword(input.newPassword) },
+  });
+}
+
 export interface UserThoughtsFilter {
-  status?: "private" | "pending" | "public";
+  status?: "private" | "pending" | "public" | "group";
+  isFavorite?: boolean;
+  usageStatus?: "unused" | "next_use" | "used" | "revisit";
+  groupId?: string;
   categoryId?: string;
   categoryIds?: string[];
   search?: string;
@@ -253,6 +331,10 @@ function buildUserThoughtsWhere(userId: string, filters?: UserThoughtsFilter): P
     ...(filters?.status === "public"
       ? { visibility: "public", moderationStatus: "approved" }
       : {}),
+    ...(filters?.status === "group" ? { visibility: "group" } : {}),
+    ...(filters?.isFavorite === true ? { isFavorite: true } : {}),
+    ...(filters?.usageStatus ? { usageStatus: filters.usageStatus } : {}),
+    ...(filters?.groupId ? { groupId: filters.groupId } : {}),
     ...(categoryIds.length > 0
       ? { categories: { some: { categoryId: { in: categoryIds } } } }
       : {}),
@@ -261,6 +343,9 @@ function buildUserThoughtsWhere(userId: string, filters?: UserThoughtsFilter): P
 }
 
 const USER_THOUGHT_INCLUDE = {
+  group: {
+    select: { id: true, slug: true, name: true },
+  },
   categories: {
     include: {
       category: { select: { id: true, slug: true, icon: true, nameEn: true, nameBn: true } },
@@ -299,6 +384,113 @@ export async function listUserThoughts(userId: string, filters?: UserThoughtsFil
   });
 }
 
+async function resolveThoughtVisibilityState(params: {
+  prisma: ReturnType<typeof getPrisma>;
+  userId: string;
+  requestedVisibility?: "private" | "public" | "group";
+  requestedGroupId?: string | null;
+  submitForPublicReview?: boolean;
+  makePrivate?: boolean;
+  current?: {
+    visibility: "private" | "unlisted" | "public" | "group";
+    moderationStatus: "none" | "pending" | "approved" | "rejected" | "flagged";
+    groupId: string | null;
+    publishedAt: Date | null;
+  };
+}): Promise<{
+  visibility: "private" | "unlisted" | "public" | "group";
+  moderationStatus: "none" | "pending" | "approved" | "rejected" | "flagged";
+  groupId: string | null;
+  publishedAt: Date | null;
+}> {
+  const {
+    prisma,
+    userId,
+    requestedVisibility,
+    requestedGroupId,
+    submitForPublicReview,
+    makePrivate,
+    current,
+  } = params;
+
+  if (makePrivate || requestedVisibility === "private") {
+    return {
+      visibility: "private",
+      moderationStatus: "none",
+      groupId: null,
+      publishedAt: current?.publishedAt ?? null,
+    };
+  }
+
+  if (requestedVisibility === "group") {
+    const targetGroupId = requestedGroupId ?? current?.groupId ?? null;
+    if (!targetGroupId) {
+      throw new Error("Please select a group before posting to a group.");
+    }
+    const membership = await prisma.userGroupMember.findUnique({
+      where: { groupId_userId: { groupId: targetGroupId, userId } },
+      select: { userId: true },
+    });
+    if (!membership) {
+      throw new Error("You can only post thoughts to groups you belong to.");
+    }
+    return {
+      visibility: "group",
+      moderationStatus: "approved",
+      groupId: targetGroupId,
+      publishedAt: current?.publishedAt ?? new Date(),
+    };
+  }
+
+  if (requestedVisibility === "public" || submitForPublicReview) {
+    if (
+      current?.visibility === "public" &&
+      current.moderationStatus === "approved" &&
+      !submitForPublicReview
+    ) {
+      return {
+        visibility: "public",
+        moderationStatus: "approved",
+        groupId: null,
+        publishedAt: current.publishedAt ?? new Date(),
+      };
+    }
+
+    const settings = await getSystemSettings();
+    if (settings.requireModerationReview) {
+      return {
+        visibility: "private",
+        moderationStatus: "pending",
+        groupId: null,
+        publishedAt: current?.publishedAt ?? null,
+      };
+    }
+
+    return {
+      visibility: "public",
+      moderationStatus: "approved",
+      groupId: null,
+      publishedAt: current?.publishedAt ?? new Date(),
+    };
+  }
+
+  if (current) {
+    return {
+      visibility: current.visibility,
+      moderationStatus: current.moderationStatus,
+      groupId: current.groupId,
+      publishedAt: current.publishedAt,
+    };
+  }
+
+  return {
+    visibility: "private",
+    moderationStatus: "none",
+    groupId: null,
+    publishedAt: null,
+  };
+}
+
 export async function createUserThought(
   userId: string,
   rawInput: z.infer<typeof userThoughtCreateSchema>
@@ -316,19 +508,30 @@ export async function createUserThought(
     }
   }
 
+  const visibilityState = await resolveThoughtVisibilityState({
+    prisma,
+    userId,
+    requestedVisibility: input.visibility,
+    requestedGroupId: input.groupId,
+    submitForPublicReview: input.submitForPublicReview,
+  });
+
   const tags = Array.from(new Set((input.tags ?? []).map((t) => t.trim()).filter(Boolean)));
 
   return prisma.$transaction(async (tx) => {
-    // Non-negotiable principle: newly created thoughts stay private until explicitly approved/published.
     const thought = await tx.thought.create({
       data: {
         authorId: userId,
+        groupId: visibilityState.groupId,
         title: input.title || null,
         content: input.content,
         language: input.language,
         thoughtType: input.thoughtType,
-        visibility: "private",
-        moderationStatus: input.submitForPublicReview ? "pending" : "none",
+        visibility: visibilityState.visibility,
+        moderationStatus: visibilityState.moderationStatus,
+        publishedAt: visibilityState.publishedAt,
+        isFavorite: input.isFavorite ?? false,
+        usageStatus: input.usageStatus ?? "unused",
         attribution: input.attribution || null,
         isAnonymous: false,
       },
@@ -365,7 +568,10 @@ export async function createUserThought(
       });
     }
 
-    return thought;
+    return tx.thought.findUniqueOrThrow({
+      where: { id: thought.id },
+      include: USER_THOUGHT_INCLUDE,
+    });
   });
 }
 
@@ -385,6 +591,21 @@ export async function updateUserThought(
   if (!existing) {
     throw new Error("Thought not found");
   }
+
+  const visibilityState = await resolveThoughtVisibilityState({
+    prisma,
+    userId,
+    requestedVisibility: input.visibility,
+    requestedGroupId: input.groupId,
+    submitForPublicReview: input.submitForPublicReview,
+    makePrivate: input.makePrivate,
+    current: {
+      visibility: existing.visibility,
+      moderationStatus: existing.moderationStatus,
+      groupId: existing.groupId,
+      publishedAt: existing.publishedAt,
+    },
+  });
 
   const nextCategoryIds =
     input.categoryIds !== undefined ? Array.from(new Set(input.categoryIds)) : undefined;
@@ -416,15 +637,6 @@ export async function updateUserThought(
       }
     }
 
-    let visibility = existing.visibility;
-    let moderationStatus = existing.moderationStatus;
-    if (input.makePrivate) {
-      visibility = "private";
-      moderationStatus = "none";
-    } else if (input.submitForPublicReview && existing.visibility === "private") {
-      moderationStatus = "pending";
-    }
-
     return tx.thought.update({
       where: { id: existing.id },
       data: {
@@ -433,9 +645,14 @@ export async function updateUserThought(
         ...(input.language !== undefined ? { language: input.language } : {}),
         ...(input.thoughtType !== undefined ? { thoughtType: input.thoughtType } : {}),
         ...(input.attribution !== undefined ? { attribution: input.attribution || null } : {}),
-        visibility,
-        moderationStatus,
+        ...(input.isFavorite !== undefined ? { isFavorite: input.isFavorite } : {}),
+        ...(input.usageStatus !== undefined ? { usageStatus: input.usageStatus } : {}),
+        visibility: visibilityState.visibility,
+        moderationStatus: visibilityState.moderationStatus,
+        groupId: visibilityState.groupId,
+        publishedAt: visibilityState.publishedAt,
       },
+      include: USER_THOUGHT_INCLUDE,
     });
   });
 }
@@ -754,4 +971,247 @@ export async function addThoughtToCollection(
     update: {},
     create: { collectionId, thoughtId },
   });
+}
+
+const USER_GROUP_INCLUDE = {
+  creator: {
+    select: { id: true, displayName: true, username: true },
+  },
+  members: {
+    orderBy: { joinedAt: "asc" as const },
+    include: {
+      user: {
+        select: { id: true, displayName: true, username: true },
+      },
+    },
+  },
+  _count: {
+    select: {
+      members: true,
+      thoughts: {
+        where: { deletedAt: null, visibility: "group" as const },
+      },
+    },
+  },
+};
+
+export async function listUserGroups(userId: string) {
+  const groups = await getPrisma().userGroup.findMany({
+    where: {
+      members: { some: { userId } },
+    },
+    orderBy: [{ updatedAt: "desc" }],
+    include: USER_GROUP_INCLUDE,
+  });
+
+  return groups.map((group) => ({
+    ...group,
+    myRole: group.members.find((m) => m.userId === userId)?.role ?? "member",
+  }));
+}
+
+async function generateUniqueGroupSlug(name: string): Promise<string> {
+  const prisma = getPrisma();
+  const baseSlug = slugifyCategoryName(name) || "thought-group";
+  let candidate = baseSlug.slice(0, 72);
+  let suffix = 1;
+  while (await prisma.userGroup.findUnique({ where: { slug: candidate }, select: { id: true } })) {
+    suffix += 1;
+    candidate = `${baseSlug.slice(0, 64)}-${suffix}`;
+  }
+  return candidate;
+}
+
+async function generateUniqueGroupInviteCode(): Promise<string> {
+  const prisma = getPrisma();
+  for (let i = 0; i < 8; i++) {
+    const code = generateGroupInviteCode();
+    const exists = await prisma.userGroup.findUnique({
+      where: { inviteCode: code },
+      select: { id: true },
+    });
+    if (!exists) return code;
+  }
+  return generateGroupInviteCode("OTX");
+}
+
+export async function createUserGroup(
+  userId: string,
+  rawInput: z.infer<typeof createGroupSchema>
+) {
+  const prisma = getPrisma();
+  const input = createGroupSchema.parse(rawInput);
+  const [slug, inviteCode] = await Promise.all([
+    generateUniqueGroupSlug(input.name),
+    generateUniqueGroupInviteCode(),
+  ]);
+
+  const created = await prisma.userGroup.create({
+    data: {
+      name: input.name,
+      slug,
+      description: input.description || null,
+      inviteCode,
+      creator: {
+        connect: { id: userId },
+      },
+      members: {
+        create: {
+          userId,
+          role: "owner",
+        },
+      },
+    },
+    include: USER_GROUP_INCLUDE,
+  });
+
+  return {
+    ...created,
+    myRole: "owner" as const,
+  };
+}
+
+export async function joinUserGroupByCode(
+  userId: string,
+  rawInput: z.infer<typeof joinGroupSchema>
+) {
+  const prisma = getPrisma();
+  const input = joinGroupSchema.parse(rawInput);
+  const group = await prisma.userGroup.findUnique({
+    where: { inviteCode: input.inviteCode },
+    select: { id: true },
+  });
+
+  if (!group) {
+    throw new Error("No group matches this invite code.");
+  }
+
+  await prisma.userGroupMember.upsert({
+    where: { groupId_userId: { groupId: group.id, userId } },
+    update: {},
+    create: {
+      groupId: group.id,
+      userId,
+      role: "member",
+    },
+  });
+
+  const joined = await prisma.userGroup.findUniqueOrThrow({
+    where: { id: group.id },
+    include: USER_GROUP_INCLUDE,
+  });
+
+  return {
+    ...joined,
+    myRole: joined.members.find((m) => m.userId === userId)?.role ?? "member",
+  };
+}
+
+export async function leaveUserGroup(userId: string, groupId: string) {
+  const prisma = getPrisma();
+  const membership = await prisma.userGroupMember.findUnique({
+    where: { groupId_userId: { groupId, userId } },
+    select: { role: true },
+  });
+
+  if (!membership) {
+    throw new Error("You are not a member of this group.");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    if (membership.role === "owner") {
+      const successor = await tx.userGroupMember.findFirst({
+        where: { groupId, userId: { not: userId } },
+        orderBy: { joinedAt: "asc" },
+        select: { userId: true },
+      });
+      if (successor) {
+        await tx.userGroupMember.update({
+          where: { groupId_userId: { groupId, userId: successor.userId } },
+          data: { role: "owner" },
+        });
+      }
+    }
+
+    await tx.thought.updateMany({
+      where: { groupId, authorId: userId, deletedAt: null },
+      data: { visibility: "private", groupId: null, moderationStatus: "none" },
+    });
+
+    await tx.userGroupMember.delete({
+      where: { groupId_userId: { groupId, userId } },
+    });
+  });
+}
+
+export interface GroupThoughtsFilter {
+  categoryIds?: string[];
+  search?: string;
+  fromDate?: Date;
+  toDate?: Date;
+  page?: number;
+  pageSize?: number;
+}
+
+export async function listGroupThoughtsPage(
+  userId: string,
+  groupId: string,
+  filters?: GroupThoughtsFilter
+) {
+  const prisma = getPrisma();
+  const membership = await prisma.userGroupMember.findUnique({
+    where: { groupId_userId: { groupId, userId } },
+    select: { userId: true },
+  });
+
+  if (!membership) {
+    throw new Error("You must belong to this group to view its thoughts.");
+  }
+
+  const categoryIds = Array.from(
+    new Set((filters?.categoryIds ?? []).map((id) => id.trim()).filter(Boolean))
+  );
+  const searchWhere = buildRelatedSearchWhere(filters?.search, false);
+  const dateFilter = buildDateBoundsFilter(filters?.fromDate, filters?.toDate);
+  const andConditions: Prisma.ThoughtWhereInput[] = [];
+  if (searchWhere) andConditions.push(searchWhere);
+  if (dateFilter) andConditions.push({ updatedAt: dateFilter });
+
+  const where: Prisma.ThoughtWhereInput = {
+    groupId,
+    visibility: "group",
+    deletedAt: null,
+    ...(categoryIds.length > 0
+      ? { categories: { some: { categoryId: { in: categoryIds } } } }
+      : {}),
+    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
+  };
+
+  const pagination = await resolvePagination(where, filters?.page, filters?.pageSize);
+  const thoughts = await prisma.thought.findMany({
+    where,
+    orderBy: [{ publishedAt: "desc" }, { updatedAt: "desc" }],
+    skip: (pagination.page - 1) * pagination.pageSize,
+    take: pagination.pageSize,
+    include: {
+      author: {
+        select: { id: true, username: true, displayName: true },
+      },
+      group: {
+        select: { id: true, slug: true, name: true },
+      },
+      categories: {
+        include: {
+          category: { select: { id: true, slug: true, icon: true, nameEn: true, nameBn: true } },
+        },
+      },
+      tags: {
+        include: {
+          tag: { select: { id: true, slug: true, name: true } },
+        },
+      },
+    },
+  });
+
+  return { thoughts, pagination };
 }

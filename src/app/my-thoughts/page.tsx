@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { EditorialHeader } from "@/components/layout/EditorialHeader";
 import { MyThoughtsWorkspace } from "@/components/user/MyThoughtsWorkspace";
 import { listCategories } from "@/features/admin/service";
-import { listUserThoughtsPage } from "@/features/thoughts/service";
+import { listUserGroups, listUserThoughtsPage } from "@/features/thoughts/service";
 import { isSupportedLocale } from "@/i18n";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 import { DEFAULT_PAGE_SIZE } from "@/lib/thought-filters";
@@ -19,9 +19,11 @@ export default async function MyThoughtsPage({
 
   const { draft, lang } = await searchParams;
   const locale = isSupportedLocale(lang) ? lang : user.preferredLocale;
-  const [categories, { thoughts, pagination }] = await Promise.all([
+  const isBn = locale === "bn";
+  const [categories, { thoughts, pagination }, groups] = await Promise.all([
     listCategories({ activeOnly: true }),
     listUserThoughtsPage(user.id, { page: 1, pageSize: DEFAULT_PAGE_SIZE }),
+    listUserGroups(user.id),
   ]);
 
   const serialized = thoughts.map((t) => ({
@@ -35,6 +37,13 @@ export default async function MyThoughtsPage({
     })),
   }));
 
+  const groupSummaries = groups.map((g) => ({
+    id: g.id,
+    slug: g.slug,
+    name: g.name,
+    inviteCode: g.inviteCode,
+  }));
+
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <EditorialHeader locale={locale} categories={categories} user={user} />
@@ -42,11 +51,17 @@ export default async function MyThoughtsPage({
       <section className="bg-[var(--bg-editorial-banner)] px-6 py-10 text-white transition-colors">
         <div className="mx-auto max-w-5xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/75">
-            Personal Library · @{user.username}
+            {isBn
+              ? `শুধু আপনার ভাবনা · @${user.username}`
+              : `Your Thoughts Only · @${user.username}`}
           </p>
-          <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">My Thoughts</h1>
+          <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">
+            {isBn ? "আমার ভাবনাসমূহ" : "My Thoughts"}
+          </h1>
           <p className="mt-1 text-sm text-white/80">
-            Capture thoughts quickly. Everything starts private and preserves your original words.
+            {isBn
+              ? "এখানে শুধু আপনার নিজের ভাবনাগুলো দেখা যায়। ব্যক্তিগত রাখুন, পাবলিক করুন বা নির্দিষ্ট গ্রুপে শেয়ার করুন — আর প্রিয়, ব্যবহৃত ও পরবর্তী ব্যবহার চিহ্নিত করুন।"
+              : "Only your own thoughts appear here. Keep them private, publish publicly, or post to a specific group — and organize with Favorite, Used, and Next Use."}
           </p>
         </div>
       </section>
@@ -57,6 +72,7 @@ export default async function MyThoughtsPage({
           categories={categories}
           initialThoughts={serialized}
           initialPagination={pagination}
+          initialGroups={groupSummaries}
           initialDraft={draft ?? ""}
         />
       </main>

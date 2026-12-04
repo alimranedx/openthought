@@ -90,6 +90,7 @@ export function EditorialHeader({
   const navLinks = user
     ? [
         { href: "/my-thoughts", label: locale === "bn" ? "আমার ভাবনা" : "My Thoughts" },
+        { href: "/groups", label: locale === "bn" ? "গ্রুপ" : "Groups" },
         { href: "/saved", label: locale === "bn" ? "সংরক্ষিত" : "Saved" },
         { href: "/collections", label: locale === "bn" ? "সংগ্রহ" : "Collections" },
         { href: "/settings", label: locale === "bn" ? "সেটিংস" : "Settings" },

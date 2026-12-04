@@ -22,6 +22,7 @@ export function AuthForm({
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [preferredLocale, setPreferredLocale] = useState<"en" | "bn">(locale);
@@ -39,7 +40,14 @@ export function AuthForm({
       const endpoint = mode === "register" ? "/api/v1/auth/register" : "/api/v1/auth/login";
       const payload =
         mode === "register"
-          ? { displayName, username, email, password, preferredLocale }
+          ? {
+              displayName,
+              username,
+              email,
+              phone: phone.trim() || null,
+              password,
+              preferredLocale,
+            }
           : { identifier, password };
 
       const res = await fetch(endpoint, {
@@ -132,27 +140,45 @@ export function AuthForm({
             </div>
           </div>
 
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-foreground">
-              {isBn ? "ইমেইল ঠিকানা" : "Email Address"}
-            </label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@openthought.com"
-              className="mt-1.5 w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-accent"
-            />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="email" className="block text-sm font-medium text-foreground">
+                {isBn ? "ইমেইল ঠিকানা" : "Email Address"}
+              </label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@openthought.com"
+                className="mt-1.5 w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-accent"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="phone" className="block text-sm font-medium text-foreground">
+                {isBn ? "ফোন নম্বর (ঐচ্ছিক)" : "Phone Number (Optional)"}
+              </label>
+              <input
+                id="phone"
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="01711000000"
+                className="mt-1.5 w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-accent"
+              />
+            </div>
           </div>
         </>
       ) : (
         <div>
           <label htmlFor="identifier" className="block text-sm font-medium text-foreground">
-            {isBn ? "ইমেইল বা ইউজারনেম" : "Email or Username"}
+            {isBn ? "ফোন, ইমেইল বা ইউজারনেম" : "Phone, Email, or Username"}
           </label>
           <input
             id="identifier"
@@ -162,7 +188,7 @@ export function AuthForm({
             autoComplete="username"
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
-            placeholder="reader@openthought.com"
+            placeholder="01700000001 or reader@openthought.com"
             className="mt-1.5 w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-accent"
           />
         </div>

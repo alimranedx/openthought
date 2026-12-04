@@ -15,9 +15,22 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const statusParam = searchParams.get("status");
   const status =
-    statusParam === "private" || statusParam === "pending" || statusParam === "public"
+    statusParam === "private" ||
+    statusParam === "pending" ||
+    statusParam === "public" ||
+    statusParam === "group"
       ? statusParam
       : undefined;
+  const usageParam = searchParams.get("usageStatus");
+  const usageStatus =
+    usageParam === "unused" ||
+    usageParam === "next_use" ||
+    usageParam === "used" ||
+    usageParam === "revisit"
+      ? usageParam
+      : undefined;
+  const isFavorite = searchParams.get("isFavorite") === "true" ? true : undefined;
+  const groupId = searchParams.get("groupId")?.trim() || undefined;
   const categoryIds = parseCategoryListParams(
     searchParams.get("categoryId"),
     searchParams.get("categoryIds")
@@ -34,6 +47,9 @@ export async function GET(request: Request) {
 
   const { thoughts, pagination } = await listUserThoughtsPage(guard.user.id, {
     status,
+    isFavorite,
+    usageStatus,
+    groupId,
     categoryIds,
     search,
     fromDate: dateRange.fromDate,

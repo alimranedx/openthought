@@ -21,7 +21,7 @@ export const DEFAULT_SYSTEM_SETTINGS: DynamicSystemSettings = {
   announcementTextEn: "",
   announcementTextBn: "",
   allowPublicSignup: true,
-  requireModerationReview: true,
+  requireModerationReview: false,
   defaultFeedPageSize: 10,
   defaultVoiceLocale: "en-US",
 };

@@ -36,7 +36,7 @@ export interface AdminThoughtItem {
     | "observation"
     | "caption"
     | "lesson";
-  visibility: "public" | "private" | "unlisted";
+  visibility: "public" | "private" | "unlisted" | "group";
   moderationStatus: "none" | "pending" | "approved" | "rejected" | "flagged";
   attribution: string | null;
   createdAt: string;

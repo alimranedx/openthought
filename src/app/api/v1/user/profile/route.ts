@@ -21,6 +21,8 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ user });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to update profile";
-    return NextResponse.json({ error: message }, { status: 400 });
+    const status =
+      message.includes("already") || message.includes("taken") ? 409 : 400;
+    return NextResponse.json({ error: message }, { status });
   }
 }

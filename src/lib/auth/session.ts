@@ -14,6 +14,7 @@ export interface SessionPayload {
 export interface AuthenticatedUser {
   id: string;
   email: string;
+  phone: string | null;
   username: string;
   displayName: string;
   bio: string | null;
@@ -92,6 +93,7 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
     select: {
       id: true,
       email: true,
+      phone: true,
       username: true,
       displayName: true,
       bio: true,
@@ -111,6 +113,7 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
   return {
     id: user.id,
     email: user.email,
+    phone: user.phone,
     username: user.username,
     displayName: user.displayName,
     bio: user.bio,
