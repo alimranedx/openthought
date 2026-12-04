@@ -1,45 +1,63 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="ot-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#366b5c" />
-      <stop offset="100%" stop-color="#22463c" />
+    <linearGradient id="ot-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6e6a65" />
+      <stop offset="55%" stop-color="#57534e" />
+      <stop offset="100%" stop-color="#3c3834" />
     </linearGradient>
-    <linearGradient id="ot-spark" x1="32" y1="10" x2="32" y2="34" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#fef08a" />
-      <stop offset="100%" stop-color="#f59e0b" />
+    <linearGradient id="ot-spark" x1="32" y1="9" x2="32" y2="33" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef3c7" />
+      <stop offset="55%" stop-color="#fde68a" />
+      <stop offset="100%" stop-color="#d99a3c" />
+    </linearGradient>
+    <linearGradient id="ot-ribbon" x1="32" y1="45" x2="32" y2="57.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#69b09a" />
+      <stop offset="100%" stop-color="#356e5d" />
     </linearGradient>
   </defs>
 
-  <!-- Squircle background -->
+  <!-- Editorial taupe-charcoal squircle aligned with site header & banner -->
   <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#ot-bg)" />
-  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5" />
+  <rect
+    x="2.75"
+    y="2.75"
+    width="58.5"
+    height="58.5"
+    rx="14.25"
+    stroke="#faf8f4"
+    stroke-opacity="0.18"
+    stroke-width="1.5"
+  />
 
-  <!-- Golden 4-point thought spark rising above open pages -->
+  <!-- Soft warm champagne-amber spark above open pages -->
   <path
-    d="M32 10.5L35.2 19.3L44 22.5L35.2 25.7L32 34.5L28.8 25.7L20 22.5L28.8 19.3L32 10.5Z"
+    d="M32 9.5L35 18L43.5 21L35 24L32 32.5L29 24L20.5 21L29 18L32 9.5Z"
     fill="url(#ot-spark)"
   />
-  <circle cx="45.5" cy="14" r="2.2" fill="#fde68a" fill-opacity="0.92" />
+  <circle cx="45.5" cy="13.5" r="2.1" fill="#fde68a" fill-opacity="0.88" />
 
-  <!-- Open book cover accent -->
+  <!-- Subtle sage bookmark ribbon peeking from the center spine -->
+  <path d="M29 45.5H35V57L32 54.3L29 57V45.5Z" fill="url(#ot-ribbon)" />
+
+  <!-- Book binding shadow -->
   <path
-    d="M12.5 34.5C12.5 33.4 13.4 32.6 14.5 32.7C21.2 33.3 27.1 35.4 32 38.8C36.9 35.4 42.8 33.3 49.5 32.7C50.6 32.6 51.5 33.4 51.5 34.5V48.5C51.5 49.6 50.6 50.4 49.5 50.3C42.9 49.9 37.1 51.6 32.7 54.4C32.3 54.7 31.7 54.7 31.3 54.4C26.9 51.6 21.1 49.9 14.5 50.3C13.4 50.4 12.5 49.6 12.5 48.5V34.5Z"
-    fill="#18332b"
-    fill-opacity="0.45"
+    d="M12.5 34C12.5 32.9 13.4 32.1 14.5 32.2C21.2 32.8 27.1 34.9 32 38.3C36.9 34.9 42.8 32.8 49.5 32.2C50.6 32.1 51.5 32.9 51.5 34V47.6C51.5 48.7 50.6 49.5 49.5 49.4C42.9 49 37.1 50.7 32.7 53.5C32.3 53.8 31.7 53.8 31.3 53.5C26.9 50.7 21.1 49 14.5 49.4C13.4 49.5 12.5 48.7 12.5 47.6V34Z"
+    fill="#24211e"
+    fill-opacity="0.48"
   />
 
-  <!-- Left open page -->
+  <!-- Left open paper page -->
   <path
-    d="M14 31.5C20.5 32 26.5 34 31.4 37.5V51.2C26.7 48.3 20.8 46.8 14 47.2C13.4 47.2 13 46.8 13 46.2V32.5C13 31.9 13.4 31.5 14 31.5Z"
+    d="M14 31C20.5 31.5 26.5 33.5 31.4 37V50.4C26.7 47.5 20.8 46 14 46.4C13.4 46.4 13 46 13 45.4V32C13 31.4 13.4 31 14 31Z"
     fill="#faf8f4"
   />
 
-  <!-- Right open page -->
+  <!-- Right open paper page -->
   <path
-    d="M50 31.5C43.5 32 37.5 34 32.6 37.5V51.2C37.3 48.3 43.2 46.8 50 47.2C50.6 47.2 51 46.8 51 46.2V32.5C51 31.9 50.6 31.5 50 31.5Z"
-    fill="#efeae0"
+    d="M50 31C43.5 31.5 37.5 33.5 32.6 37V50.4C37.3 47.5 43.2 46 50 46.4C50.6 46.4 51 46 51 45.4V32C51 31.4 50.6 31 50 31Z"
+    fill="#ede8de"
   />
 
-  <!-- Spine crease highlight -->
-  <rect x="31.3" y="37.4" width="1.4" height="13.8" rx="0.7" fill="#c7bfb1" />
+  <!-- Spine crease -->
+  <rect x="31.3" y="36.9" width="1.4" height="13.5" rx="0.7" fill="#b9b0a2" />
 </svg>
