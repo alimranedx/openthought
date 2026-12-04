@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-import { createUserThought, listUserThoughts } from "@/features/thoughts/service";
+import { createUserThought, listUserThoughtsPage } from "@/features/thoughts/service";
 import { requireUserApi } from "@/lib/auth/guards";
+import {
+  normalizePaginationParams,
+  normalizeUtcDateRange,
+  parseCategoryListParams,
+} from "@/lib/thought-filters";
 import { userThoughtCreateSchema } from "@/lib/validation/user";
 
 export async function GET(request: Request) {
@@ -13,16 +18,31 @@ export async function GET(request: Request) {
     statusParam === "private" || statusParam === "pending" || statusParam === "public"
       ? statusParam
       : undefined;
-  const categoryId = searchParams.get("categoryId") || undefined;
-  const search = searchParams.get("q") || undefined;
+  const categoryIds = parseCategoryListParams(
+    searchParams.get("categoryId"),
+    searchParams.get("categoryIds")
+  );
+  const search = searchParams.get("q")?.trim() || undefined;
+  const dateRange = normalizeUtcDateRange(
+    searchParams.get("from") ?? undefined,
+    searchParams.get("to") ?? undefined
+  );
+  const { page, pageSize } = normalizePaginationParams(
+    searchParams.get("page"),
+    searchParams.get("perPage")
+  );
 
-  const thoughts = await listUserThoughts(guard.user.id, {
+  const { thoughts, pagination } = await listUserThoughtsPage(guard.user.id, {
     status,
-    categoryId,
+    categoryIds,
     search,
+    fromDate: dateRange.fromDate,
+    toDate: dateRange.toDate,
+    page,
+    pageSize,
   });
 
-  return NextResponse.json({ thoughts });
+  return NextResponse.json({ thoughts, pagination });
 }
 
 export async function POST(request: Request) {

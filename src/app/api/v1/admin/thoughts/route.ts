@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { createAdminThought, listAdminThoughts } from "@/features/admin/service";
+import { createAdminThought, listAdminThoughtsPage } from "@/features/admin/service";
 import { requireAdminApi } from "@/lib/auth/guards";
+import { normalizePaginationParams } from "@/lib/thought-filters";
 import { adminThoughtInputSchema } from "@/lib/validation/admin";
 
 export async function GET(request: Request) {
@@ -9,27 +10,47 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const categoryId = searchParams.get("categoryId") || undefined;
-  const visibility = searchParams.get("visibility") as
-    | "public"
-    | "private"
-    | "unlisted"
-    | null;
-  const language = searchParams.get("language") as
-    | "en"
-    | "bn"
-    | "banglish"
-    | "mixed"
-    | null;
-  const search = searchParams.get("q") || undefined;
+  const visibilityParam = searchParams.get("visibility");
+  const visibility =
+    visibilityParam === "public" ||
+    visibilityParam === "private" ||
+    visibilityParam === "unlisted"
+      ? visibilityParam
+      : undefined;
+  const modParam = searchParams.get("moderationStatus");
+  const moderationStatus =
+    modParam === "none" ||
+    modParam === "pending" ||
+    modParam === "approved" ||
+    modParam === "rejected" ||
+    modParam === "flagged"
+      ? modParam
+      : undefined;
+  const langParam = searchParams.get("language");
+  const language =
+    langParam === "en" ||
+    langParam === "bn" ||
+    langParam === "banglish" ||
+    langParam === "mixed"
+      ? langParam
+      : undefined;
+  const search = searchParams.get("q")?.trim() || undefined;
+  const { page, pageSize } = normalizePaginationParams(
+    searchParams.get("page"),
+    searchParams.get("perPage")
+  );
 
-  const thoughts = await listAdminThoughts({
+  const { thoughts, pagination } = await listAdminThoughtsPage({
     categoryId,
-    visibility: visibility ?? undefined,
-    language: language ?? undefined,
+    visibility,
+    moderationStatus,
+    language,
     search,
+    page,
+    pageSize,
   });
 
-  return NextResponse.json({ thoughts });
+  return NextResponse.json({ thoughts, pagination });
 }
 
 export async function POST(request: Request) {

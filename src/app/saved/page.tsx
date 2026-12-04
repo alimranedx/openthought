@@ -28,7 +28,7 @@ export default async function SavedThoughtsPage({
     <div className="flex min-h-screen flex-col bg-background">
       <EditorialHeader locale={locale} categories={categories} user={user} />
 
-      <section className="bg-[#6e6a65] px-6 py-10 text-white">
+      <section className="bg-[var(--bg-editorial-banner)] px-6 py-10 text-white transition-colors">
         <div className="mx-auto max-w-5xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/75">
             Bookmarked Wisdom
@@ -46,7 +46,7 @@ export default async function SavedThoughtsPage({
             <p className="text-sm text-muted">You haven&apos;t saved any thoughts yet.</p>
             <Link
               href="/"
-              className="mt-4 inline-block rounded-lg bg-[#6e6a65] px-4 py-2 text-xs font-semibold text-white"
+              className="mt-4 inline-block rounded-lg bg-[var(--btn-editorial)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
             >
               Explore Public Thoughts ›
             </Link>

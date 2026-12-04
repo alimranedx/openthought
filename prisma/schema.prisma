@@ -20,7 +20,21 @@ enum AccountStatus {
 enum ThoughtVisibility {
   private
   unlisted
+  group
   public
+}
+
+enum ThoughtUsageStatus {
+  unused
+  next_use
+  used
+  revisit
+}
+
+enum GroupMemberRole {
+  owner
+  admin
+  member
 }
 
 enum ModerationStatus {
@@ -69,6 +83,7 @@ enum AnonymousStatus {
 model User {
   id              String           @id @default(cuid())
   email           String           @unique
+  phone           String?          @unique @db.VarChar(24)
   username        String           @unique
   displayName     String
   passwordHash    String
@@ -86,6 +101,8 @@ model User {
   savedThoughts      SavedThought[]
   likes              ThoughtLike[]
   comments           Comment[]
+  createdGroups      UserGroup[]           @relation("GroupCreator")
+  groupMemberships   UserGroupMember[]
   moderationActions  ModerationAction[] @relation("ModeratorActions")
   reportsSubmitted   Report[]           @relation("ReportsSubmitted")
   notifications      Notification[]
@@ -136,24 +153,28 @@ model RolePermission {
 }
 
 model Thought {
-  id               String            @id @default(cuid())
-  publicId         String            @unique @default(cuid())
+  id               String             @id @default(cuid())
+  publicId         String             @unique @default(cuid())
   authorId         String?
-  author           User?             @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  title            String?           @db.VarChar(200)
-  content          String            @db.Text
-  language         ThoughtLanguage   @default(en)
-  thoughtType      ThoughtType       @default(thought)
-  visibility       ThoughtVisibility @default(private)
-  moderationStatus ModerationStatus  @default(none)
-  attribution      String?           @db.VarChar(255)
-  isAnonymous      Boolean           @default(false)
-  likesCount       Int               @default(0)
-  commentsCount    Int               @default(0)
-  savesCount       Int               @default(0)
+  author           User?              @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  groupId          String?
+  group            UserGroup?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  title            String?            @db.VarChar(200)
+  content          String             @db.Text
+  language         ThoughtLanguage    @default(en)
+  thoughtType      ThoughtType        @default(thought)
+  visibility       ThoughtVisibility  @default(private)
+  moderationStatus ModerationStatus   @default(none)
+  isFavorite       Boolean            @default(false)
+  usageStatus      ThoughtUsageStatus @default(unused)
+  attribution      String?            @db.VarChar(255)
+  isAnonymous      Boolean            @default(false)
+  likesCount       Int                @default(0)
+  commentsCount    Int                @default(0)
+  savesCount       Int                @default(0)
   publishedAt      DateTime?
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
   deletedAt        DateTime?
 
   versions          ThoughtVersion[]
@@ -166,6 +187,8 @@ model Thought {
   reports           Report[]
 
   @@index([authorId, visibility, createdAt])
+  @@index([authorId, isFavorite, usageStatus])
+  @@index([groupId, visibility, createdAt])
   @@index([visibility, moderationStatus, publishedAt])
   @@index([language, visibility])
   @@map("thoughts")
@@ -381,4 +404,35 @@ model AdminAuditLog {
   @@index([actorId, createdAt])
   @@index([targetType, targetId])
   @@map("admin_audit_logs")
+}
+
+model UserGroup {
+  id          String            @id @default(cuid())
+  slug        String            @unique @db.VarChar(120)
+  name        String            @db.VarChar(100)
+  description String?           @db.VarChar(300)
+  inviteCode  String            @unique @db.VarChar(24)
+  creatorId   String
+  creator     User              @relation("GroupCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  members  UserGroupMember[]
+  thoughts Thought[]
+
+  @@index([creatorId])
+  @@map("user_groups")
+}
+
+model UserGroupMember {
+  groupId  String
+  userId   String
+  role     GroupMemberRole @default(member)
+  joinedAt DateTime        @default(now())
+  group    UserGroup       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+  @@index([userId])
+  @@map("user_group_members")
 }

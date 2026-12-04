@@ -23,7 +23,7 @@ export default async function SettingsPage({
     <div className="flex min-h-screen flex-col bg-background">
       <EditorialHeader locale={locale} categories={categories} user={user} />
 
-      <section className="bg-[#6e6a65] px-6 py-10 text-white">
+      <section className="bg-[var(--bg-editorial-banner)] px-6 py-10 text-white transition-colors">
         <div className="mx-auto max-w-3xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/75">
             Account &amp; Privacy
@@ -33,7 +33,7 @@ export default async function SettingsPage({
       </section>
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
-        <SettingsForm user={user} />
+        <SettingsForm user={user} locale={locale} />
       </main>
     </div>
   );

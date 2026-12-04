@@ -1,6 +1,8 @@
 import { config } from "dotenv";
 import { hashPassword } from "../src/lib/auth/password";
 import { createPrismaClient } from "../src/lib/db/prisma";
+import { slugifyCategoryName } from "../src/lib/validation/admin";
+import { BANGLADESH_THOUGHTS } from "./seeds/bangladesh-thoughts";
 
 config({ path: ".env.local" });
 config({ path: ".env" });
@@ -384,8 +386,142 @@ async function main() {
     }
   }
 
+  // Bulk-upsert unique tags for Bangladesh-perspective thoughts
+  const uniqueTagInputs = Array.from(
+    new Map(
+      BANGLADESH_THOUGHTS.flatMap((t) =>
+        t.tags
+          .map((tag) => tag.trim())
+          .filter(Boolean)
+          .map((name) => [slugifyCategoryName(name) || name.toLowerCase(), name] as const)
+      )
+    ).entries()
+  ).map(([slug, name]) => ({ slug, name }));
+
+  if (uniqueTagInputs.length > 0) {
+    await prisma.tag.createMany({ data: uniqueTagInputs, skipDuplicates: true });
+  }
+  const allTagRows = await prisma.tag.findMany({
+    where: { slug: { in: uniqueTagInputs.map((t) => t.slug) } },
+    select: { id: true, slug: true },
+  });
+  const tagBySlug = new Map(allTagRows.map((t) => [t.slug, t.id]));
+
+  const bdPublicIds = BANGLADESH_THOUGHTS.map((t) => t.publicId);
+  const existingBdThoughts = await prisma.thought.findMany({
+    where: { publicId: { in: bdPublicIds } },
+    select: { id: true, publicId: true, title: true, content: true },
+  });
+  const existingByPublicId = new Map(existingBdThoughts.map((t) => [t.publicId, t]));
+
+  const nowMs = Date.now();
+  const missingThoughtsData = BANGLADESH_THOUGHTS.filter(
+    (item) => !existingByPublicId.has(item.publicId)
+  ).map((item) => ({
+    publicId: item.publicId,
+    authorId: item.byCommunity ? demoReader.id : adminUser.id,
+    title: item.title,
+    content: item.content,
+    language: item.language,
+    thoughtType: item.thoughtType,
+    visibility: "public" as const,
+    moderationStatus: "approved" as const,
+    attribution: item.attribution ?? null,
+    isAnonymous: false,
+    publishedAt: new Date(nowMs - item.daysAgo * 24 * 60 * 60 * 1000),
+  }));
+
+  if (missingThoughtsData.length > 0) {
+    await prisma.thought.createMany({
+      data: missingThoughtsData,
+      skipDuplicates: true,
+    });
+  }
+
+  const changedUpdates = BANGLADESH_THOUGHTS.filter((item) => {
+    const existing = existingByPublicId.get(item.publicId);
+    return existing && (existing.title !== item.title || existing.content !== item.content);
+  });
+  if (changedUpdates.length > 0) {
+    await prisma.$transaction(
+      async (tx) => {
+        for (const item of changedUpdates) {
+          await tx.thought.update({
+            where: { publicId: item.publicId },
+            data: {
+              title: item.title,
+              content: item.content,
+              language: item.language,
+              thoughtType: item.thoughtType,
+              attribution: item.attribution ?? null,
+            },
+          });
+        }
+      },
+      { timeout: 30000 }
+    );
+  }
+
+  const allBdThoughts = await prisma.thought.findMany({
+    where: { publicId: { in: bdPublicIds } },
+    select: { id: true, publicId: true },
+  });
+  const thoughtIdByPublicId = new Map(allBdThoughts.map((t) => [t.publicId, t.id]));
+
+  const versionRows = BANGLADESH_THOUGHTS.flatMap((item) => {
+    const thoughtId = thoughtIdByPublicId.get(item.publicId);
+    if (!thoughtId) return [];
+    return [
+      {
+        thoughtId,
+        versionNum: 1,
+        content: item.content,
+        language: item.language,
+        source: "original" as const,
+      },
+    ];
+  });
+  if (versionRows.length > 0) {
+    await prisma.thoughtVersion.createMany({
+      data: versionRows,
+      skipDuplicates: true,
+    });
+  }
+
+  const categoryLinkRows = BANGLADESH_THOUGHTS.flatMap((item) => {
+    const thoughtId = thoughtIdByPublicId.get(item.publicId);
+    if (!thoughtId) return [];
+    return item.categorySlugs
+      .map((slug) => categoryBySlug.get(slug))
+      .filter((categoryId): categoryId is string => Boolean(categoryId))
+      .map((categoryId) => ({ thoughtId, categoryId }));
+  });
+  if (categoryLinkRows.length > 0) {
+    await prisma.thoughtCategory.createMany({
+      data: categoryLinkRows,
+      skipDuplicates: true,
+    });
+  }
+
+  const tagLinkRows = BANGLADESH_THOUGHTS.flatMap((item) => {
+    const thoughtId = thoughtIdByPublicId.get(item.publicId);
+    if (!thoughtId) return [];
+    return item.tags
+      .map((tagName) => tagBySlug.get(slugifyCategoryName(tagName) || tagName.toLowerCase()))
+      .filter((tagId): tagId is string => Boolean(tagId))
+      .map((tagId) => ({ thoughtId, tagId }));
+  });
+  if (tagLinkRows.length > 0) {
+    await prisma.thoughtTag.createMany({
+      data: tagLinkRows,
+      skipDuplicates: true,
+    });
+  }
+
   console.log(
-    `Seeded ${SEED_CATEGORIES.length} dynamic categories, admin account (${adminEmail}), and ${demoThoughts.length} public thoughts.`
+    `Seeded ${SEED_CATEGORIES.length} dynamic categories, admin account (${adminEmail}), and ${
+      demoThoughts.length + BANGLADESH_THOUGHTS.length
+    } public thoughts.`
   );
 }
 

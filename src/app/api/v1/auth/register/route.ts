@@ -1,10 +1,19 @@
 import { NextResponse } from "next/server";
+import { getSystemSettings } from "@/features/admin/service";
 import { registerUser } from "@/features/thoughts/service";
 import { attachSessionCookie } from "@/lib/auth/cookie";
 import { registerSchema } from "@/lib/validation/user";
 
 export async function POST(request: Request) {
   try {
+    const settings = await getSystemSettings();
+    if (!settings.allowPublicSignup) {
+      return NextResponse.json(
+        { error: "Public registration is currently closed by the administrator." },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {

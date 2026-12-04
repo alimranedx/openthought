@@ -67,10 +67,10 @@ export function HeroCaptureBar({ isLoggedIn, locale }: HeroCaptureBarProps) {
   }
 
   return (
-    <div className="mx-auto mt-7 max-w-lg">
+    <div className="mx-auto mt-6 max-w-lg">
       <form
         onSubmit={handleSubmit}
-        className="flex flex-col gap-2 sm:flex-row sm:items-stretch sm:gap-0"
+        className="flex flex-col gap-2 rounded-xl border border-white/25 bg-white/12 p-1.5 shadow-lg shadow-black/15 backdrop-blur-xs sm:flex-row sm:items-stretch sm:gap-1.5"
       >
         <input
           type="text"
@@ -81,12 +81,12 @@ export function HeroCaptureBar({ isLoggedIn, locale }: HeroCaptureBarProps) {
               ? "মনে কী ভাবনা আসছে? লিখে রাখুন..."
               : "What's on your mind? Capture a thought..."
           }
-          className="flex-1 rounded-md border border-white/25 bg-white/15 px-4 py-2.5 text-sm text-white placeholder:text-white/70 outline-none focus:border-white sm:rounded-r-none"
+          className="flex-1 rounded-lg bg-transparent px-3.5 py-2 text-sm text-white placeholder:text-white/75 outline-none"
         />
         <button
           type="submit"
           disabled={saving}
-          className="rounded-md bg-white px-5 py-2.5 text-xs font-semibold text-[#2f2d2a] transition-opacity hover:opacity-90 disabled:opacity-60 sm:rounded-l-none"
+          className="shrink-0 rounded-lg bg-white px-5 py-2.5 text-xs font-semibold text-[#2f2d2a] shadow-2xs transition-opacity hover:opacity-95 disabled:opacity-60"
         >
           {saving
             ? "..."
@@ -101,14 +101,14 @@ export function HeroCaptureBar({ isLoggedIn, locale }: HeroCaptureBarProps) {
       </form>
 
       {savedFeedback && (
-        <p className="mt-2 text-xs text-emerald-100">
+        <p className="mt-2.5 text-xs text-emerald-100">
           {savedFeedback}{" "}
           <Link href="/my-thoughts" className="underline">
             {locale === "bn" ? "আমার ভাবনা দেখুন" : "Open My Thoughts →"}
           </Link>
         </p>
       )}
-      {error && <p className="mt-2 text-xs text-red-200">{error}</p>}
+      {error && <p className="mt-2.5 text-xs text-red-200">{error}</p>}
     </div>
   );
 }

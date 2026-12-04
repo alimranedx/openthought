@@ -1,25 +1,46 @@
 import { redirect } from "next/navigation";
-import { AdminNav } from "@/components/admin/AdminNav";
+import { AdminShell } from "@/components/admin/AdminShell";
 import { AdminThoughtsManager } from "@/components/admin/AdminThoughtsManager";
-import { listAdminThoughts, listCategories } from "@/features/admin/service";
+import {
+  getAdminDashboardMetrics,
+  getSystemSettings,
+  listAdminThoughtsPage,
+  listCategories,
+} from "@/features/admin/service";
 import { getAuthenticatedAdmin } from "@/lib/auth/session";
+import { DEFAULT_PAGE_SIZE } from "@/lib/thought-filters";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminThoughtsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ categoryId?: string }>;
+  searchParams: Promise<{ categoryId?: string; moderationStatus?: string }>;
 }) {
   const admin = await getAuthenticatedAdmin();
   if (!admin) {
     redirect("/admin/login");
   }
 
-  const { categoryId } = await searchParams;
-  const [categories, thoughts] = await Promise.all([
+  const { categoryId, moderationStatus } = await searchParams;
+  const validModeration =
+    moderationStatus === "pending" ||
+    moderationStatus === "approved" ||
+    moderationStatus === "rejected" ||
+    moderationStatus === "none"
+      ? moderationStatus
+      : undefined;
+
+  const [categories, { thoughts, pagination }, metrics, settings] = await Promise.all([
     listCategories({ activeOnly: false }),
-    listAdminThoughts({ categoryId: categoryId || undefined }),
+    listAdminThoughtsPage({
+      categoryId: categoryId || undefined,
+      moderationStatus: validModeration,
+      page: 1,
+      pageSize: DEFAULT_PAGE_SIZE,
+    }),
+    getAdminDashboardMetrics(),
+    getSystemSettings(),
   ]);
 
   const serializedThoughts = thoughts.map((t) => ({
@@ -28,23 +49,21 @@ export default async function AdminThoughtsPage({
   }));
 
   return (
-    <div className="min-h-screen bg-background">
-      <AdminNav displayName={admin.displayName} roles={admin.roles} />
-
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground">Thoughts by Category</h1>
-          <p className="mt-1 text-sm text-muted">
-            Create, categorize, publish, or hide thoughts directly into the MySQL library.
-          </p>
-        </div>
-
-        <AdminThoughtsManager
-          categories={categories}
-          initialThoughts={serializedThoughts}
-          initialFilterCategoryId={categoryId ?? ""}
-        />
-      </main>
-    </div>
+    <AdminShell
+      displayName={admin.displayName}
+      roles={admin.roles}
+      pendingCount={metrics.pendingThoughts}
+      title="Thoughts CRUD & Moderation"
+      subtitle="Create, edit, moderate, or remove bilingual thoughts with English & Bangla voice input."
+    >
+      <AdminThoughtsManager
+        categories={categories}
+        initialThoughts={serializedThoughts}
+        initialPagination={pagination}
+        initialFilterCategoryId={categoryId ?? ""}
+        initialModerationStatus={validModeration ?? ""}
+        defaultVoiceLocale={settings.defaultVoiceLocale}
+      />
+    </AdminShell>
   );
 }

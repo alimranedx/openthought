@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 /*
  * OpenThought Design Tokens — "Quiet Editorial / Living Thought Library"
@@ -6,10 +7,19 @@
  * and generous line-height for both Bangla (Noto Sans Bengali) and Latin scripts.
  */
 :root {
+  color-scheme: light;
+
   --bg-canvas: #faf8f4;
   --bg-surface: #ffffff;
   --bg-subtle: #f2efe9;
   --bg-elevated: #ffffff;
+
+  --bg-editorial-header: #635f5a;
+  --bg-editorial-banner: #6e6a65;
+  --bg-editorial-hero-from: #66625d;
+  --bg-editorial-hero-via: #6e6a65;
+  --bg-editorial-hero-to: #77726c;
+  --btn-editorial: #6e6a65;
 
   --text-primary: #1c1917;
   --text-secondary: #57534e;
@@ -47,12 +57,48 @@
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
+html.dark {
+  color-scheme: dark;
+
+  --bg-canvas: #141311;
+  --bg-surface: #1c1a17;
+  --bg-subtle: #26231f;
+  --bg-elevated: #22201c;
+
+  --bg-editorial-header: #1c1a17;
+  --bg-editorial-banner: #23201c;
+  --bg-editorial-hero-from: #1d1b18;
+  --bg-editorial-hero-via: #23201c;
+  --bg-editorial-hero-to: #2a2621;
+  --btn-editorial: #2f5d50;
+
+  --text-primary: #f5f2eb;
+  --text-secondary: #c7c1b6;
+  --text-muted: #9a9387;
+
+  --border-subtle: #2e2a24;
+  --border-strong: #3f3a32;
+
+  --accent-primary: #5ea08c;
+  --accent-primary-hover: #73b5a1;
+  --accent-soft: #1d2c27;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light) {
+    color-scheme: dark;
+
     --bg-canvas: #141311;
     --bg-surface: #1c1a17;
     --bg-subtle: #26231f;
     --bg-elevated: #22201c;
+
+    --bg-editorial-header: #1c1a17;
+    --bg-editorial-banner: #23201c;
+    --bg-editorial-hero-from: #1d1b18;
+    --bg-editorial-hero-via: #23201c;
+    --bg-editorial-hero-to: #2a2621;
+    --btn-editorial: #2f5d50;
 
     --text-primary: #f5f2eb;
     --text-secondary: #c7c1b6;
@@ -73,4 +119,13 @@ body {
   font-family: var(--font-sans);
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

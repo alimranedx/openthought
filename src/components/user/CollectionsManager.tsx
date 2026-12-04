@@ -71,7 +71,7 @@ export function CollectionsManager({
 
         <form onSubmit={handleCreate} className="mt-5 space-y-4">
           {error && (
-            <div className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700">
+            <div className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
               {error}
             </div>
           )}
@@ -108,7 +108,7 @@ export function CollectionsManager({
           <button
             type="submit"
             disabled={creating}
-            className="w-full rounded-lg bg-[#6e6a65] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            className="w-full rounded-lg bg-[var(--btn-editorial)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
           >
             {creating ? "Creating..." : "Create Collection"}
           </button>

@@ -2,7 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { CategoryMultiSelect } from "@/components/thought/CategoryMultiSelect";
+import { DateRangeInput } from "@/components/thought/DateRangeInput";
+import { PaginationBar } from "@/components/thought/PaginationBar";
+import type { Locale } from "@/i18n";
 import { formatUtcDate } from "@/lib/format-date";
+import { DEFAULT_PAGE_SIZE } from "@/lib/thought-filters";
 
 export interface UserCategoryOption {
   id: string;
@@ -10,6 +15,9 @@ export interface UserCategoryOption {
   icon: string;
   nameEn: string;
   nameBn: string;
+  _count?: {
+    thoughts: number;
+  };
 }
 
 export interface UserThoughtRecord {
@@ -27,21 +35,41 @@ export interface UserThoughtRecord {
   versions: { id: string; versionNum: number; source: string; createdAt: string }[];
 }
 
+export interface WorkspacePagination {
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+
 interface MyThoughtsWorkspaceProps {
+  locale?: Locale;
   categories: UserCategoryOption[];
   initialThoughts: UserThoughtRecord[];
+  initialPagination?: WorkspacePagination;
   initialDraft?: string;
 }
 
 export function MyThoughtsWorkspace({
+  locale = "en",
   categories,
   initialThoughts,
+  initialPagination,
   initialDraft = "",
 }: MyThoughtsWorkspaceProps) {
   const router = useRouter();
   const [thoughts, setThoughts] = useState<UserThoughtRecord[]>(initialThoughts);
+  const [pagination, setPagination] = useState<WorkspacePagination>(
+    initialPagination ?? {
+      page: 1,
+      pageSize: DEFAULT_PAGE_SIZE,
+      totalCount: initialThoughts.length,
+      totalPages: 1,
+    }
+  );
   const [statusFilter, setStatusFilter] = useState<"" | "private" | "pending" | "public">("");
-  const [categoryFilter, setCategoryFilter] = useState("");
+  const [categoryFilters, setCategoryFilters] = useState<string[]>([]);
+  const [dateRange, setDateRange] = useState({ from: "", to: "" });
   const [searchText, setSearchText] = useState("");
 
   // Capture composer state
@@ -62,20 +90,44 @@ export function MyThoughtsWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  async function refreshThoughts(
-    nextStatus = statusFilter,
-    nextCategory = categoryFilter,
-    nextSearch = searchText
-  ) {
+  async function refreshThoughts(overrides?: {
+    status?: "" | "private" | "pending" | "public";
+    categoryIds?: string[];
+    from?: string;
+    to?: string;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  }) {
+    const nextStatus = overrides?.status !== undefined ? overrides.status : statusFilter;
+    const nextCategories =
+      overrides?.categoryIds !== undefined ? overrides.categoryIds : categoryFilters;
+    const nextFrom = overrides?.from !== undefined ? overrides.from : dateRange.from;
+    const nextTo = overrides?.to !== undefined ? overrides.to : dateRange.to;
+    const nextSearch = overrides?.search !== undefined ? overrides.search : searchText;
+    const nextPage = overrides?.page !== undefined ? overrides.page : pagination.page;
+    const nextPageSize =
+      overrides?.pageSize !== undefined ? overrides.pageSize : pagination.pageSize;
+
     const params = new URLSearchParams();
     if (nextStatus) params.set("status", nextStatus);
-    if (nextCategory) params.set("categoryId", nextCategory);
+    if (nextCategories.length > 0) params.set("categoryIds", nextCategories.join(","));
+    if (nextFrom) params.set("from", nextFrom);
+    if (nextTo) params.set("to", nextTo);
     if (nextSearch.trim()) params.set("q", nextSearch.trim());
+    params.set("page", String(nextPage));
+    params.set("perPage", String(nextPageSize));
 
     const res = await fetch(`/api/v1/thoughts?${params.toString()}`);
     if (res.ok) {
-      const data = (await res.json()) as { thoughts: UserThoughtRecord[] };
+      const data = (await res.json()) as {
+        thoughts: UserThoughtRecord[];
+        pagination?: WorkspacePagination;
+      };
       setThoughts(data.thoughts);
+      if (data.pagination) {
+        setPagination(data.pagination);
+      }
     }
   }
 
@@ -122,7 +174,7 @@ export function MyThoughtsWorkspace({
           ? "Saved privately and submitted for public moderation review."
           : "Saved privately to your personal library."
       );
-      await refreshThoughts();
+      await refreshThoughts({ page: 1 });
       router.refresh();
     } catch {
       setError("Network error while saving.");
@@ -161,7 +213,7 @@ export function MyThoughtsWorkspace({
   async function handleDelete(thoughtId: string) {
     const res = await fetch(`/api/v1/thoughts/${thoughtId}`, { method: "DELETE" });
     if (res.ok) {
-      await refreshThoughts();
+      await refreshThoughts({ page: 1 });
       router.refresh();
     }
   }
@@ -287,7 +339,7 @@ export function MyThoughtsWorkspace({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-[#6e6a65] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              className="rounded-lg bg-[var(--btn-editorial)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
               {saving ? "Saving..." : "Save Thought"}
             </button>
@@ -297,7 +349,7 @@ export function MyThoughtsWorkspace({
 
       {/* Filter & Search Bar */}
       <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <div className="flex flex-col gap-3 border-b border-border pb-4">
           <div className="flex flex-wrap gap-2">
             {[
               { key: "", label: "All" },
@@ -311,11 +363,11 @@ export function MyThoughtsWorkspace({
                 onClick={() => {
                   const next = tab.key as typeof statusFilter;
                   setStatusFilter(next);
-                  void refreshThoughts(next, categoryFilter, searchText);
+                  void refreshThoughts({ status: next, page: 1 });
                 }}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
                   statusFilter === tab.key
-                    ? "bg-[#6e6a65] text-white"
+                    ? "bg-[var(--btn-editorial)] text-white"
                     : "border border-border bg-surface text-muted hover:text-foreground"
                 }`}
               >
@@ -324,25 +376,7 @@ export function MyThoughtsWorkspace({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Filter thoughts by category"
-              value={categoryFilter}
-              onChange={(e) => {
-                const next = e.target.value;
-                setCategoryFilter(next);
-                void refreshThoughts(statusFilter, next, searchText);
-              }}
-              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-foreground"
-            >
-              <option value="">All Categories</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.icon} {cat.nameEn}
-                </option>
-              ))}
-            </select>
-
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
             <input
               type="search"
               value={searchText}
@@ -350,12 +384,71 @@ export function MyThoughtsWorkspace({
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  void refreshThoughts(statusFilter, categoryFilter, searchText);
+                  void refreshThoughts({ search: searchText, page: 1 });
                 }
               }}
-              placeholder="Search your thoughts..."
-              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-foreground"
+              placeholder="Search related thoughts..."
+              className="min-h-[38px] flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-foreground outline-none focus:border-accent"
             />
+
+            <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+              <DateRangeInput
+                from={dateRange.from}
+                to={dateRange.to}
+                locale={locale}
+                onChange={setDateRange}
+                onApply={(nextRange) =>
+                  void refreshThoughts({
+                    from: nextRange.from,
+                    to: nextRange.to,
+                    page: 1,
+                  })
+                }
+              />
+
+              <CategoryMultiSelect
+                categories={categories}
+                selectedValues={categoryFilters}
+                valueKey="id"
+                locale={locale}
+                onChange={setCategoryFilters}
+                onApply={(nextIds) =>
+                  void refreshThoughts({
+                    categoryIds: nextIds,
+                    page: 1,
+                  })
+                }
+              />
+
+              <button
+                type="button"
+                onClick={() => void refreshThoughts({ page: 1 })}
+                className="min-h-[38px] rounded-lg bg-[var(--btn-editorial)] px-4 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+              >
+                Search ›
+              </button>
+
+              {(categoryFilters.length > 0 || dateRange.from || dateRange.to || searchText.trim()) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategoryFilters([]);
+                    setDateRange({ from: "", to: "" });
+                    setSearchText("");
+                    void refreshThoughts({
+                      categoryIds: [],
+                      from: "",
+                      to: "",
+                      search: "",
+                      page: 1,
+                    });
+                  }}
+                  className="text-xs font-medium text-accent hover:underline"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -489,6 +582,18 @@ export function MyThoughtsWorkspace({
             })}
           </div>
         )}
+
+        <PaginationBar
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          totalCount={pagination.totalCount}
+          totalPages={pagination.totalPages}
+          locale={locale}
+          onPageChange={(nextPage) => void refreshThoughts({ page: nextPage })}
+          onPageSizeChange={(nextSize) =>
+            void refreshThoughts({ page: 1, pageSize: nextSize })
+          }
+        />
       </section>
     </div>
   );

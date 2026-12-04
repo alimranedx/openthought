@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth/AuthForm";
 import { EditorialHeader } from "@/components/layout/EditorialHeader";
+import { getSystemSettings } from "@/features/admin/service";
 import { isSupportedLocale, type Locale } from "@/i18n";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 
@@ -15,7 +16,10 @@ export default async function RegisterPage({
     redirect("/my-thoughts");
   }
 
-  const { draft, lang } = await searchParams;
+  const [{ draft, lang }, settings] = await Promise.all([
+    searchParams,
+    getSystemSettings(),
+  ]);
   const locale: Locale = isSupportedLocale(lang) ? lang : "en";
   const isBn = locale === "bn";
 
@@ -31,13 +35,23 @@ export default async function RegisterPage({
           <h1 className="mt-2 text-2xl font-semibold text-foreground">
             {isBn ? "আপনার ভাবনা লাইব্রেরি শুরু করুন" : "Start your thought library"}
           </h1>
-          <p className="mt-1 text-sm text-muted">
-            {isBn
-              ? "আপনার প্রতিটি ভাবনা ব্যক্তিগত থাকবে যতক্ষণ না আপনি প্রকাশের জন্য জমা দেন।"
-              : "Every thought you save stays private unless you choose to submit it for review."}
-          </p>
+          {settings.allowPublicSignup ? (
+            <>
+              <p className="mt-1 text-sm text-muted">
+                {isBn
+                  ? "আপনার প্রতিটি ভাবনা ব্যক্তিগত থাকবে যতক্ষণ না আপনি প্রকাশের জন্য জমা দেন।"
+                  : "Every thought you save stays private unless you choose to submit it for review."}
+              </p>
 
-          <AuthForm mode="register" initialDraft={draft ?? ""} locale={locale} />
+              <AuthForm mode="register" initialDraft={draft ?? ""} locale={locale} />
+            </>
+          ) : (
+            <div className="mt-4 rounded-xl border border-border bg-subtle p-4 text-sm text-muted">
+              {isBn
+                ? "নতুন অ্যাকাউন্ট নিবন্ধন সাময়িকভাবে বন্ধ আছে। অনুগ্রহ করে পরে চেষ্টা করুন বা সাইন ইন করুন।"
+                : "New account registrations are temporarily paused by the site administrator."}
+            </div>
+          )}
 
           <div className="mt-6 border-t border-border pt-4 text-center">
             <Link

@@ -2,6 +2,10 @@ import { Prisma } from "@prisma/client";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import type { AuthenticatedUser } from "@/lib/auth/session";
 import { getPrisma } from "@/lib/db/prisma";
+import {
+  DEFAULT_PAGE_SIZE,
+  extractSearchTerms,
+} from "@/lib/thought-filters";
 import { slugifyCategoryName } from "@/lib/validation/admin";
 import {
   createCollectionSchema,
@@ -11,6 +15,87 @@ import {
   userThoughtUpdateSchema,
 } from "@/lib/validation/user";
 import type { z } from "zod";
+
+export interface PaginationMetadata {
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+function buildSearchTermWhere(
+  term: string,
+  includePublicAuthor: boolean
+): Prisma.ThoughtWhereInput {
+  return {
+    OR: [
+      { title: { contains: term } },
+      { content: { contains: term } },
+      { attribution: { contains: term } },
+      {
+        categories: {
+          some: {
+            category: {
+              OR: [
+                { nameEn: { contains: term } },
+                { nameBn: { contains: term } },
+                { slug: { contains: term } },
+              ],
+            },
+          },
+        },
+      },
+      {
+        tags: {
+          some: {
+            tag: { name: { contains: term } },
+          },
+        },
+      },
+      ...(includePublicAuthor
+        ? [{ author: { isProfilePublic: true, displayName: { contains: term } } }]
+        : []),
+    ],
+  };
+}
+
+function buildRelatedSearchWhere(
+  search: string | undefined,
+  includePublicAuthor: boolean
+): Prisma.ThoughtWhereInput | undefined {
+  const terms = extractSearchTerms(search);
+  if (terms.length === 0) return undefined;
+  if (terms.length === 1) {
+    return buildSearchTermWhere(terms[0], includePublicAuthor);
+  }
+  return {
+    AND: terms.map((term) => buildSearchTermWhere(term, includePublicAuthor)),
+  };
+}
+
+function buildDateBoundsFilter(
+  fromDate?: Date,
+  toDate?: Date
+): Prisma.DateTimeFilter | undefined {
+  if (!fromDate && !toDate) return undefined;
+  return {
+    ...(fromDate ? { gte: fromDate } : {}),
+    ...(toDate ? { lte: toDate } : {}),
+  };
+}
+
+async function resolvePagination(
+  where: Prisma.ThoughtWhereInput,
+  requestedPage?: number,
+  requestedPageSize?: number
+): Promise<PaginationMetadata> {
+  const pageSize =
+    requestedPageSize && requestedPageSize >= 1 ? requestedPageSize : DEFAULT_PAGE_SIZE;
+  const totalCount = await getPrisma().thought.count({ where });
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const page = Math.min(Math.max(1, requestedPage ?? 1), totalPages);
+  return { page, pageSize, totalCount, totalPages };
+}
 
 export async function registerUser(
   rawInput: z.infer<typeof registerSchema>
@@ -132,16 +217,33 @@ export async function updateUserProfile(
   });
 }
 
-export async function listUserThoughts(
-  userId: string,
-  filters?: {
-    status?: "private" | "pending" | "public";
-    categoryId?: string;
-    search?: string;
-  }
-) {
-  const prisma = getPrisma();
-  const where: Prisma.ThoughtWhereInput = {
+export interface UserThoughtsFilter {
+  status?: "private" | "pending" | "public";
+  categoryId?: string;
+  categoryIds?: string[];
+  search?: string;
+  fromDate?: Date;
+  toDate?: Date;
+  page?: number;
+  pageSize?: number;
+}
+
+function buildUserThoughtsWhere(userId: string, filters?: UserThoughtsFilter): Prisma.ThoughtWhereInput {
+  const categoryIds = Array.from(
+    new Set(
+      [...(filters?.categoryId ? [filters.categoryId] : []), ...(filters?.categoryIds ?? [])]
+        .map((id) => id.trim())
+        .filter(Boolean)
+    )
+  );
+  const searchWhere = buildRelatedSearchWhere(filters?.search, false);
+  const dateFilter = buildDateBoundsFilter(filters?.fromDate, filters?.toDate);
+  const andConditions: Prisma.ThoughtWhereInput[] = [];
+
+  if (searchWhere) andConditions.push(searchWhere);
+  if (dateFilter) andConditions.push({ updatedAt: dateFilter });
+
+  return {
     authorId: userId,
     deletedAt: null,
     ...(filters?.status === "private"
@@ -151,38 +253,49 @@ export async function listUserThoughts(
     ...(filters?.status === "public"
       ? { visibility: "public", moderationStatus: "approved" }
       : {}),
-    ...(filters?.categoryId
-      ? { categories: { some: { categoryId: filters.categoryId } } }
+    ...(categoryIds.length > 0
+      ? { categories: { some: { categoryId: { in: categoryIds } } } }
       : {}),
-    ...(filters?.search
-      ? {
-          OR: [
-            { title: { contains: filters.search } },
-            { content: { contains: filters.search } },
-          ],
-        }
-      : {}),
+    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
   };
+}
 
-  return prisma.thought.findMany({
+const USER_THOUGHT_INCLUDE = {
+  categories: {
+    include: {
+      category: { select: { id: true, slug: true, icon: true, nameEn: true, nameBn: true } },
+    },
+  },
+  tags: {
+    include: {
+      tag: { select: { id: true, slug: true, name: true } },
+    },
+  },
+  versions: {
+    orderBy: { versionNum: "desc" as const },
+    take: 5,
+  },
+};
+
+export async function listUserThoughtsPage(userId: string, filters?: UserThoughtsFilter) {
+  const where = buildUserThoughtsWhere(userId, filters);
+  const pagination = await resolvePagination(where, filters?.page, filters?.pageSize);
+  const thoughts = await getPrisma().thought.findMany({
     where,
     orderBy: [{ updatedAt: "desc" }],
-    include: {
-      categories: {
-        include: {
-          category: { select: { id: true, slug: true, icon: true, nameEn: true, nameBn: true } },
-        },
-      },
-      tags: {
-        include: {
-          tag: { select: { id: true, slug: true, name: true } },
-        },
-      },
-      versions: {
-        orderBy: { versionNum: "desc" },
-        take: 5,
-      },
-    },
+    skip: (pagination.page - 1) * pagination.pageSize,
+    take: pagination.pageSize,
+    include: USER_THOUGHT_INCLUDE,
+  });
+  return { thoughts, pagination };
+}
+
+export async function listUserThoughts(userId: string, filters?: UserThoughtsFilter) {
+  const where = buildUserThoughtsWhere(userId, filters);
+  return getPrisma().thought.findMany({
+    where,
+    orderBy: [{ updatedAt: "desc" }],
+    include: USER_THOUGHT_INCLUDE,
   });
 }
 
@@ -343,55 +456,97 @@ export async function softDeleteUserThought(userId: string, thoughtId: string) {
   });
 }
 
-export async function listPublicThoughts(filters?: {
+export interface PublicThoughtsFilter {
   categorySlug?: string;
+  categorySlugs?: string[];
   search?: string;
   language?: "en" | "bn" | "banglish" | "mixed";
+  fromDate?: Date;
+  toDate?: Date;
+  page?: number;
+  pageSize?: number;
   take?: number;
-}) {
-  const prisma = getPrisma();
-  const where: Prisma.ThoughtWhereInput = {
+}
+
+function buildPublicThoughtsWhere(filters?: PublicThoughtsFilter): Prisma.ThoughtWhereInput {
+  const slugs = Array.from(
+    new Set(
+      [...(filters?.categorySlug ? [filters.categorySlug] : []), ...(filters?.categorySlugs ?? [])]
+        .map((s) => s.trim())
+        .filter(Boolean)
+    )
+  );
+  const searchWhere = buildRelatedSearchWhere(filters?.search, true);
+  const dateFilter = buildDateBoundsFilter(filters?.fromDate, filters?.toDate);
+  const andConditions: Prisma.ThoughtWhereInput[] = [];
+
+  if (searchWhere) andConditions.push(searchWhere);
+  if (dateFilter) {
+    andConditions.push({
+      OR: [
+        { publishedAt: dateFilter },
+        { publishedAt: null, createdAt: dateFilter },
+      ],
+    });
+  }
+
+  return {
     deletedAt: null,
     visibility: "public",
     moderationStatus: "approved",
     ...(filters?.language ? { language: filters.language } : {}),
-    ...(filters?.categorySlug
+    ...(slugs.length > 0
       ? {
           categories: {
-            some: { category: { slug: filters.categorySlug, isActive: true } },
+            some: { category: { slug: { in: slugs }, isActive: true } },
           },
         }
       : {}),
-    ...(filters?.search
-      ? {
-          OR: [
-            { title: { contains: filters.search } },
-            { content: { contains: filters.search } },
-          ],
-        }
-      : {}),
+    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
   };
+}
 
-  return prisma.thought.findMany({
-    where,
-    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
-    take: filters?.take ?? 30,
+const PUBLIC_THOUGHT_INCLUDE = {
+  author: {
+    select: { displayName: true, isProfilePublic: true },
+  },
+  categories: {
     include: {
-      author: {
-        select: { displayName: true, isProfilePublic: true },
-      },
-      categories: {
-        include: {
-          category: {
-            select: { id: true, slug: true, icon: true, nameEn: true, nameBn: true },
-          },
-        },
-      },
-      tags: {
-        include: { tag: { select: { id: true, slug: true, name: true } } },
+      category: {
+        select: { id: true, slug: true, icon: true, nameEn: true, nameBn: true },
       },
     },
+  },
+  tags: {
+    include: { tag: { select: { id: true, slug: true, name: true } } },
+  },
+};
+
+export async function listPublicThoughtsPage(filters?: PublicThoughtsFilter) {
+  const where = buildPublicThoughtsWhere(filters);
+  const pagination = await resolvePagination(
+    where,
+    filters?.page,
+    filters?.pageSize ?? filters?.take
+  );
+  const thoughts = await getPrisma().thought.findMany({
+    where,
+    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+    skip: (pagination.page - 1) * pagination.pageSize,
+    take: pagination.pageSize,
+    include: PUBLIC_THOUGHT_INCLUDE,
   });
+
+  return { thoughts, pagination };
+}
+
+export async function listPublicThoughts(filters?: PublicThoughtsFilter) {
+  const { thoughts } = await listPublicThoughtsPage({
+    ...filters,
+    page: filters?.page ?? 1,
+    pageSize: filters?.pageSize ?? filters?.take ?? 30,
+  });
+  return thoughts;
 }
 
 export async function getPublicThoughtByPublicId(publicId: string) {

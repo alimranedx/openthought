@@ -2,9 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { ThemePreferenceCards } from "@/components/ui/ThemeToggle";
+import type { Locale } from "@/i18n";
 import type { AuthenticatedUser } from "@/lib/auth/session";
 
-export function SettingsForm({ user }: { user: AuthenticatedUser }) {
+export function SettingsForm({
+  user,
+  locale = "en",
+}: {
+  user: AuthenticatedUser;
+  locale?: Locale;
+}) {
   const router = useRouter();
   const [displayName, setDisplayName] = useState(user.displayName);
   const [bio, setBio] = useState(user.bio ?? "");
@@ -45,17 +53,22 @@ export function SettingsForm({ user }: { user: AuthenticatedUser }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 rounded-2xl border border-border bg-surface p-8">
-      {error && (
-        <div className="rounded-lg border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-      {savedMsg && (
-        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
-          {savedMsg}
-        </div>
-      )}
+    <div className="space-y-6">
+      <section className="rounded-2xl border border-border bg-surface p-6 sm:p-8">
+        <ThemePreferenceCards locale={locale} />
+      </section>
+
+      <form onSubmit={handleSubmit} className="space-y-5 rounded-2xl border border-border bg-surface p-6 sm:p-8">
+        {error && (
+          <div className="rounded-lg border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+            {error}
+          </div>
+        )}
+        {savedMsg && (
+          <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+            {savedMsg}
+          </div>
+        )}
 
       <div>
         <label htmlFor="settings-name" className="block text-sm font-medium text-foreground">
@@ -115,10 +128,11 @@ export function SettingsForm({ user }: { user: AuthenticatedUser }) {
       <button
         type="submit"
         disabled={saving}
-        className="rounded-lg bg-[#6e6a65] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+        className="rounded-lg bg-[var(--btn-editorial)] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
       >
         {saving ? "Saving..." : "Save Settings"}
       </button>
     </form>
+    </div>
   );
 }
